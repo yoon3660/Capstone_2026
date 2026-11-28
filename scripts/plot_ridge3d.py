@@ -1,24 +1,24 @@
-"""휴게소 대기시간 등지느러미 — 엔진 끈 것(MNL) · 2단계 · 4단계를 나란히.
+"""휴게소 대기시간 등지느러미 — 엔진 끈 것(MNL) · 2단계 · 4단계를 나란히, 하루를 재생.
 
     python scripts/plot_ridge3d.py
-    python scripts/plot_ridge3d.py --out docs/figures/ridge3d.html
+    python scripts/plot_ridge3d.py --seoul-clock 11 --pitch 70
 
 `plot_map3d.py` 의 바닥(#88 한국 외곽선 · 코리도 중심선)을 그대로 쓰고, 그 위에
 **면적그래프를 세워 놓는다.** 가로축은 코리도 415km, 세로축은 대기시간. 쏠림이
 있으면 한두 곳만 치솟고, 잘 퍼지면 등성이가 낮고 고르다.
 
-## 보는 각 — 서울이 11시, 부산이 5시
+## 재생 — 하루가 흐르면 등성이가 꿈틀거린다
 
-지도를 눕혀 코리도가 화면을 **왼위–오른아래 대각선**으로 가로지르게 둔다. 가로로
-눕히면 셋을 나란히 놓았을 때 칸이 좁아 등성이가 뭉개지고, 세로로 세우면 코리도가
-짧아 보인다. 대각선이 같은 칸에서 가장 길다.
+30분마다 한 칸씩, 그 시각 **앞뒤 45분 안에 도착한 차들의 p95 대기**를 역마다 잡는다.
+새벽에는 납작하다가 한낮에 한두 곳이 치솟고 저녁에 풀리는 것이 보인다. 세 칸이 같은
+시계를 쓰므로 **같은 시각끼리** 견준다.
 
-    화면 각 = 실제 방위 − bearing   (deck.gl 은 bearing 방위가 화면 위를 향한다)
-    부산→서울 을 11시(−30°)에 두려면  bearing = 방위 + 30
+    ⚠ 프레임 값은 **시드 10개를 모아** 잡는다. 창(90분) 안에 역 하나당 차가 몇 대
+      안 되어 시드마다 따로 p95 를 잡으면 튄다. 하루 전체 값(정지 화면)은 반대로
+      **시드마다 잡고 평균**한다 — 거기서는 시드 하나의 사고를 섞으면 안 된다.
+      창 안에 차가 3대 미만이면 0 으로 둔다. p95 가 뜻을 갖지 못한다.
 
 ## 높이는 **역별 p95 대기**다
-
-역마다 그 날 충전한 차들의 `wait_min` 중 95 백분위를 잡고, 시드 10개의 평균을 쓴다.
 
     왜 평균이 아닌가   역 하나의 평균은 한산한 새벽이 섞여 꼭짓점을 깎는다
     왜 최댓값이 아닌가 **설은 인내 상한 120분에 포화된다** — 역 여러 곳의 최댓값이
@@ -51,20 +51,36 @@
 설에서 인내 상한(120분)에 닿은 역은 꼭짓점에 **납작한 모자**를 씌운다 — 거기서는
 "얼마나 더 나쁜지" 를 이 그림이 말하지 못한다는 표시다.
 
+## 보는 각 — 서울 10시 · 부산 4시
+
+⚠ **시계방향과 읽히는 정도는 맞바꾸는 관계다.** 벽의 높이는 언제나 화면 위쪽으로
+투영된다. 코리도를 11시(수직에서 30°)에 두면 높이축과 코리도축이 겹쳐 단면이 서로
+가린다. 9시(수평)에 가까울수록 면적그래프로 읽힌다. 같은 칸에서 잰 값:
+
+    목표    pitch 62  코리도 길이   축 높이
+    9.5시              584 px      237 px   가장 잘 읽힌다
+    10시               483 px      249 px   ← 대각선을 살리면서 읽힌다
+    11시               352 px      256 px   코리도가 40% 짧아지고 한 덩어리로 뭉친다
+
+`bearing` 은 **브라우저가 수치로 푼다** — pitch 가 있으면 해석식이 안 맞는다
+(bearing 353.7°·pitch 54° 로 11시를 노렸더니 실제로는 10.5시에 놓였다).
+
 ## 교통량 벽은 **다른 축**이다
 
-코리도 통과 교통량(`through.csv` × 일 교통량)을 **나란히 선 또 하나의 면**으로 둔다.
-대기시간과 단위가 다르므로 축을 공유하지 않는다 — 최대 높이를 등성이 축의 20%로
-눌러 두고 반대편에 세워 시야를 가리지 않게 했다. 모양만 보는 맥락이지 값을 읽는
-그림이 아니다.
+코리도 통과 교통량을 **나란히 선 또 하나의 면**으로 둔다. 재생하면 시간대별 교통량에
+따라 같이 숨을 쉰다. 대기시간과 단위가 다르므로 축을 공유하지 않는다 — 최대 높이를
+등성이 축의 34%로 눌러 두고 반대편에 세웠다. 모양만 보는 맥락이지 값을 읽는 그림이
+아니다. 정지 화면(하루 전체)에서는 **가장 붐비는 시각**의 높이로 세운다.
 
 ## 설계 규칙 (`plot_map3d.py` 와 같다)
 
 - **뷰어는 엔진을 모른다.** `evdt.engine` 을 임포트하지 않는다 (#87)
 - **빌드 단계를 만들지 않는다.** deck.gl 을 CDN 으로 쓰고 데이터를 HTML 에 박는다
-- 세 칸은 **같은 시야**를 쓴다. 하나를 돌리면 셋이 같이 돈다 — 안 그러면 비교가 아니다
+- 세 칸은 **같은 시야와 같은 시계**를 쓴다. 안 그러면 비교가 아니다
 - 벽은 **얇은 바닥면을 띄워 올린 것**이다. 수직 폴리곤은 바닥 넓이가 0 이라
   deck.gl 이 삼각형으로 못 쪼갠다
+- 보간은 **브라우저가 한다.** 역 16개 값만 보내면 되는데 208칸을 프레임마다 보내면
+  파일이 10배가 된다
 """
 
 from __future__ import annotations
@@ -141,8 +157,9 @@ RIDGE_SEP_M = 4_000.0
 #: 교통량 벽은 **반대쪽에 나란히** 세운다 — 등성이를 가리면 안 된다
 TRAFFIC_SEP_M = -42_000.0
 
-#: 교통량 벽의 최대 높이 = 등성이 축의 이 비율. **축이 다르다는 것을 크기로 말한다**
-TRAFFIC_MAX_FRAC = 0.20
+#: 교통량 벽의 최대 높이 = 등성이 축의 이 비율. **축이 다르다는 것을 크기로 말한다**.
+#: 0.20 은 멀리서 보니 너무 납작했다 (2026-11-28)
+TRAFFIC_MAX_FRAC = 0.34
 
 #: 눈금을 놓을 대기시간(분). 높이를 읽을 수 있게 코리도를 따라 가는 실을 깐다.
 #: **간격이 고르지 않은 것이 y축을 휘었다는 표시다**
@@ -154,16 +171,23 @@ PATIENCE_CAP_MIN = 119.0
 #: 양 끝에서 0 으로 내려 닫는 거리(km). 거기엔 역이 없다
 TAPER_KM = 14.0
 
-#: 부산→서울 이 화면에서 놓일 시계방향. **9시가 수평**이고 거기서 가장 잘 읽힌다
-#: (모듈 문서의 맞바꿈 표 참고).
-#:
-#: 10 으로 둔다 — 서울 왼위·부산 오른아래라는 대각선은 살리면서 단면도 읽힌다.
-#: 11 은 수직에서 30° 밖에 안 떨어져 **높이축과 코리도축이 겹쳐** 구간들이 서로
-#: 가린다 (한 덩어리로 뭉친다). `--seoul-clock 11` 로 직접 볼 수 있다
+#: 재생 — 프레임 간격(분)과, 한 프레임이 모으는 앞뒤 폭(분), 그리고 p95 를 잡는
+#: 최소 대수. 창을 좁히면 꿈틀거림이 살지만 p95 가 튄다
+FRAME_MIN = 30.0
+WINDOW_MIN = 45.0
+MIN_CARS = 3
+
+#: 부산→서울 이 화면에서 놓일 시계방향. **9시가 수평**이고 거기서 가장 잘 읽힌다.
+#: 10 으로 둔다 — 대각선은 살리면서 단면도 읽힌다 (모듈 문서의 맞바꿈 표)
 SEOUL_CLOCK = 10.0
 
 #: 카메라 기울기(°). 올릴수록 벽이 높게 서고 코리도는 짧아진다
 PITCH_DEG = 62.0
+
+#: 담을 범위를 코리도 bbox 에서 전국 bbox 쪽으로 이만큼 넓힌다. 0 이면 코리도만,
+#: 1 이면 전국. 0.55 는 우리나라가 다 보이지만 등성이가 작아졌다 — 0.3 이 중간이다
+#: (2026-11-28 "조금더 멀리에서, 우리나라 지도가 잘 보이게")
+WIDEN_TO_NATION = 0.30
 
 
 def charge_events(case: dict, stage: str, seed: int, runs_dir: Path) -> pd.DataFrame | None:
@@ -180,33 +204,60 @@ def charge_events(case: dict, stage: str, seed: int, runs_dir: Path) -> pd.DataF
     return pd.read_parquet(path) if path.is_file() else None
 
 
-def ridge(case: dict, stage: str, runs_dir: Path) -> tuple[list[dict], int]:
-    """휴게소별 p95 대기(시드 평균)와, 몇 개 시드를 읽었는지.
+def frame_times() -> np.ndarray:
+    return np.arange(0.0, 1440.0 + FRAME_MIN, FRAME_MIN)
 
-    시드마다 p95 를 잡고 **그 다음에** 평균한다. 시드를 다 합쳐 한 번에 p95 를 잡으면
-    시드 하나의 사고가 전체 꼭짓점을 끌어올린다.
+
+def measure(case: dict, stage: str, runs_dir: Path) -> dict:
+    """역별 하루 전체 p95 와, 프레임마다의 p95.
+
+    하루 전체는 **시드마다 잡고 평균**한다 (시드 하나의 사고를 섞지 않는다).
+    프레임은 반대로 **시드를 모아** 잡는다 — 창 안에 역 하나당 차가 몇 대 안 되어
+    시드마다 따로 잡으면 튄다. 둘의 집계 방식이 다르다는 것을 화면에도 적는다.
     """
 
-    p95: list[pd.Series] = []
+    evs = []
+    day_p95: list[pd.Series] = []
     hit_cap: list[pd.Series] = []
     visits: list[pd.Series] = []
     for seed in SEEDS:
         ev = charge_events(case, stage, seed, runs_dir)
         if ev is None:
             continue
+        evs.append(ev[["station_id", "t_arrive_min", "wait_min"]])
         g = ev.groupby("station_id").wait_min
-        p95.append(g.quantile(0.95))
+        day_p95.append(g.quantile(0.95))
         hit_cap.append((g.max() >= PATIENCE_CAP_MIN).astype(float))
         visits.append(g.size())
-    if not p95:
+    if not evs:
         raise SystemExit(f"\n[중단] {case['label']} {stage}: run 이 하나도 없다")
 
-    mean_p95 = pd.concat(p95, axis=1).mean(axis=1)
+    mean_p95 = pd.concat(day_p95, axis=1).mean(axis=1)
     mean_cap = pd.concat(hit_cap, axis=1).mean(axis=1)
     mean_n = pd.concat(visits, axis=1).mean(axis=1)
-    return [{"id": str(sid), "p95": float(mean_p95[sid]),
-             "cap": float(mean_cap.get(sid, 0.0)), "visits": float(mean_n.get(sid, 0.0))}
-            for sid in mean_p95.index], len(p95)
+    ids = list(mean_p95.index)
+
+    pooled = pd.concat(evs, ignore_index=True)
+    t = pooled["t_arrive_min"].to_numpy(dtype=float)
+    frames = []
+    for centre in frame_times():
+        window = pooled[(t >= centre - WINDOW_MIN) & (t <= centre + WINDOW_MIN)]
+        if window.empty:
+            frames.append([0.0] * len(ids))
+            continue
+        g = window.groupby("station_id").wait_min
+        q, n = g.quantile(0.95), g.size()
+        frames.append([round(float(q.get(sid, 0.0)), 2)
+                       if n.get(sid, 0) >= MIN_CARS else 0.0 for sid in ids])
+
+    return {
+        "ids": ids,
+        "day": [round(float(mean_p95[sid]), 2) for sid in ids],
+        "cap": [round(float(mean_cap.get(sid, 0.0)), 2) for sid in ids],
+        "visits": [round(float(mean_n.get(sid, 0.0)), 1) for sid in ids],
+        "frames": frames,
+        "seeds": len(evs),
+    }
 
 
 def station_geometry(corridor: str, db: Path, cl: pd.DataFrame) -> dict[str, dict]:
@@ -284,59 +335,49 @@ def crest_line(cl: pd.DataFrame, corridor: str) -> list[list[float]]:
                       for s in samples())]
 
 
-def interpolate(xs: np.ndarray, ys: np.ndarray) -> list[float]:
-    """휴게소 사이를 선형보간하고 **양 끝은 0 으로 내려 닫는다** (거기엔 역이 없다)."""
-
-    order = np.argsort(xs)
-    xs, ys = xs[order], ys[order]
-    xs = np.concatenate(([max(0.0, xs[0] - TAPER_KM)], xs,
-                         [min(CORRIDOR_KM, xs[-1] + TAPER_KM)]))
-    ys = np.concatenate(([0.0], ys, [0.0]))
-    return [round(float(v), 2) for v in np.interp(samples(), xs, ys, left=0.0, right=0.0)]
-
-
 def traffic(case: dict) -> dict:
-    """코리도 통과 교통량(대) 을 벽 자리마다. 모양만 보는 맥락이다."""
+    """통과 교통량 — 자리별 몫(share)과 시각별 세기를 따로 보낸다.
+
+    재생하면 둘을 곱해 벽이 숨을 쉰다. 정지 화면에서는 **가장 붐비는 시각**을 쓴다.
+    """
 
     through = PROJECT_ROOT / case["through"]
     volume = PROJECT_ROOT / case["volume"]
     if not through.is_file() or not volume.is_file():
-        return {"heights": [], "max_veh": 0.0}
+        return {"share": [], "byFrame": [], "peakHour": None}
 
-    share = pd.read_csv(through).sort_values("offset_km")
-    total = float(pd.read_csv(volume)["volume_veh"].sum())
-    veh = share["share"].to_numpy(dtype=float) * total
-    at = np.interp(samples(), share["offset_km"].to_numpy(dtype=float), veh,
-                   left=0.0, right=0.0)
-    top = float(at.max()) or 1.0
-    return {"heights": [round(float(v / top), 4) for v in at],
-            "max_veh": float(veh.max()) if len(veh) else 0.0}
+    sh = pd.read_csv(through).sort_values("offset_km")
+    at = np.interp(samples(), sh["offset_km"].to_numpy(dtype=float),
+                   sh["share"].to_numpy(dtype=float), left=0.0, right=0.0)
+    at = at / (at.max() or 1.0)
+
+    vol = pd.read_csv(volume).set_index("hour")["volume_veh"]
+    top = float(vol.max()) or 1.0
+    by_frame = [round(float(vol.get(int(t // 60) % 24, 0.0)) / top, 4)
+                for t in frame_times()]
+    return {"share": [round(float(v), 4) for v in at], "byFrame": by_frame,
+            "peakHour": int(vol.idxmax())}
 
 
 def camera(cl: pd.DataFrame, seoul_clock: float, pitch: float) -> dict:
-    """어느 방향에서 보나. **bearing 은 브라우저가 수치로 푼다.**
+    """어느 방향에서 보나. **bearing 은 브라우저가 수치로 푼다** (모듈 문서 참고).
 
-    deck.gl 의 `bearing` 방위가 화면 위를 향하므로 실제 방위 θ 는 화면 θ − bearing
-    에 보일 것 같지만, **pitch 가 있으면 안 맞는다** — 기울이면 멀어지는 쪽이 눌려서
-    방향이 수평 쪽으로 돈다 (bearing 353.7°·pitch 54° 로 11시를 노렸더니 실제로는
-    10.5시에 놓였다). 그래서 창 크기와 pitch 를 아는 브라우저가 직접 맞춘다.
-
-    ⚠ **시계방향과 읽히는 정도는 맞바꾸는 관계다.** 벽의 높이는 언제나 화면 위쪽으로
-      투영된다. 코리도를 11시(수직에서 30°)에 두면 높이축과 코리도축이 겹쳐 단면이
-      서로 가린다. 9시(수평)에 가까울수록 면적그래프로 읽힌다. 같은 칸에서 잰 값:
-
-          목표    pitch 62  코리도 길이   축 높이
-          9.5시              584 px      237 px   ← 가장 잘 읽힌다
-          10시               483 px      249 px
-          11시               352 px      256 px   ← 코리도가 40% 짧아진다
+    담을 범위는 코리도 bbox 에서 전국 bbox 쪽으로 `WIDEN_TO_NATION` 만큼 넓힌다 —
+    코리도만 담으면 "여기가 어디인가" 가 안 보이고, 전국을 담으면 등성이가 점이 된다.
     """
 
-    return {
-        "seoulClock": seoul_clock,
-        "pitch": pitch,
-        "bounds": [[float(cl["lon"].min()), float(cl["lat"].min())],
-                   [float(cl["lon"].max()), float(cl["lat"].max())]],
-    }
+    lo = [float(cl["lon"].min()), float(cl["lat"].min())]
+    hi = [float(cl["lon"].max()), float(cl["lat"].max())]
+    rings = korea_outline()
+    if rings:
+        xs = [x for r in rings for x, _ in r]
+        ys = [y for r in rings for _, y in r]
+        wide = ([min(lo[0], min(xs)), min(lo[1], min(ys))],
+                [max(hi[0], max(xs)), max(hi[1], max(ys))])
+        lo = [a + (b - a) * WIDEN_TO_NATION for a, b in zip(lo, wide[0], strict=True)]
+        hi = [a + (b - a) * WIDEN_TO_NATION for a, b in zip(hi, wide[1], strict=True)]
+
+    return {"seoulClock": seoul_clock, "pitch": pitch, "bounds": [lo, hi]}
 
 
 def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
@@ -348,19 +389,23 @@ def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
         geo = station_geometry(case["corridor"], db, cl)
         stages, n_seeds = {}, 0
         for stage, _, _ in STAGES:
-            rows, n_seeds = ridge(case, stage, runs_dir)
-            rows = [{**r, **geo[r["id"]]} for r in rows if r["id"] in geo]
-            rows.sort(key=lambda d: d["offset_km"])
+            m = measure(case, stage, runs_dir)
+            n_seeds = m["seeds"]
+            keep = [i for i, sid in enumerate(m["ids"]) if sid in geo]
+            keep.sort(key=lambda i: geo[m["ids"][i]]["offset_km"])
             stages[stage] = {
-                "stations": rows,
-                "heights": interpolate(
-                    np.array([r["offset_km"] for r in rows], float),
-                    np.array([r["p95"] for r in rows], float)),
+                "stations": [{"id": m["ids"][i], "p95": m["day"][i], "cap": m["cap"][i],
+                              "visits": m["visits"][i], **geo[m["ids"][i]]} for i in keep],
+                "frames": [[f[i] for i in keep] for f in m["frames"]],
             }
+        live = [i for i, _ in enumerate(frame_times())
+                if any(max(st["frames"][i]) > 0 for st in stages.values())]
         cases[key] = {
             "label": case["label"], "sub": case["sub"],
             "yMaxMin": case["y_max_min"], "seeds": n_seeds,
             "stages": stages, "traffic": traffic(case),
+            "from": live[0] if live else 0,
+            "to": live[-1] if live else 0,
         }
 
     return {
@@ -371,13 +416,18 @@ def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
         "ridgeWall": wall_edges(cl, corridor, RIDGE_SEP_M, rigid=False),
         "trafficWall": wall_edges(cl, corridor, TRAFFIC_SEP_M, rigid=True),
         "crest": crest_line(cl, corridor),
+        "sampleKm": [round(float(s), 1) for s in samples()],
         "cases": cases,
         "stages": [{"id": s, "title": t, "note": n} for s, t, n in STAGES],
+        "times": [int(t) for t in frame_times()],
         "ridgeMaxM": RIDGE_MAX_M,
         "gamma": Y_GAMMA,
         "trafficMaxFrac": TRAFFIC_MAX_FRAC,
         "refMin": list(REF_MIN),
         "capMin": PATIENCE_CAP_MIN,
+        "taperKm": TAPER_KM,
+        "windowMin": WINDOW_MIN,
+        "corridorKm": CORRIDOR_KM,
     }
 
 
@@ -393,10 +443,11 @@ HTML = r"""<!doctype html>
   #bar{display:flex;align-items:baseline;gap:18px;padding:12px 18px 10px;
     border-bottom:1px solid #262b36}
   #bar h1{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
-  #bar .sub{color:#8d93a1;font-size:12px}
-  #bar .spacer{flex:1}
+  .sub{color:#8d93a1;font-size:12px}
+  .spacer{flex:1}
   .btn{border:1px solid #333a49;border-radius:5px;padding:5px 12px;cursor:pointer;
     background:#1b1f28;color:#aeb4c2;font-size:12px}
+  .btn:hover{border-color:#49566f}
   .btn[aria-pressed="true"]{background:#2f3647;color:#fff;border-color:#49566f}
   #panels{flex:1;display:flex;min-height:0}
   .panel{flex:1;position:relative;border-right:1px solid #262b36}
@@ -409,9 +460,13 @@ HTML = r"""<!doctype html>
   .stat .big{font-size:21px;font-weight:600;letter-spacing:-.02em}
   .stat .unit{font-size:12px;color:#8d93a1;font-weight:400}
   .stat .sm{color:#8d93a1;font-size:11.5px}
-  #foot{display:flex;gap:20px;align-items:center;padding:9px 18px;
-    border-top:1px solid #262b36;color:#8d93a1;font-size:11.5px;flex-wrap:wrap}
-  #foot .spacer{flex:1}
+  #play{display:flex;align-items:center;gap:14px;padding:8px 18px;
+    border-top:1px solid #262b36}
+  #clock{font-variant-numeric:tabular-nums;font-size:15px;font-weight:600;
+    min-width:58px;letter-spacing:-.01em}
+  #scrub{flex:1;accent-color:#e2764f;height:3px}
+  #foot{display:flex;gap:20px;align-items:center;padding:8px 18px 10px;
+    border-top:1px solid #1d222c;color:#8d93a1;font-size:11.5px;flex-wrap:wrap}
   .k{display:inline-block;width:11px;height:11px;border-radius:2px;
     vertical-align:-1px;margin-right:5px}
   .tip{position:absolute;z-index:5;pointer-events:none;display:none;
@@ -423,19 +478,25 @@ HTML = r"""<!doctype html>
     <h1>휴게소 대기시간 등지느러미</h1>
     <span class="sub" id="caseSub"></span>
     <span class="spacer"></span>
-    <span class="sub">축 상단 <b id="axisTop"></b> · 시드 <span id="nSeed"></span>개 평균</span>
+    <span class="sub">축 상단 <b id="axisTop"></b> · 시드 <span id="nSeed"></span>개</span>
     <button class="btn" id="bChuseok" aria-pressed="true">추석</button>
     <button class="btn" id="bSeollal" aria-pressed="false">설</button>
   </div>
   <div id="panels"></div>
+  <div id="play">
+    <button class="btn" id="bPlay">▶ 재생</button>
+    <span id="clock">하루</span>
+    <input id="scrub" type="range" min="0" max="1" step="1" value="0"/>
+    <button class="btn" id="bWhole" aria-pressed="true">하루 전체</button>
+    <span class="sub" id="winNote"></span>
+  </div>
   <div id="foot">
     <span><span class="k" style="background:rgb(226,118,80)"></span>대기시간 — 역별 p95</span>
     <span><span class="k" style="background:rgb(92,150,130)"></span>통과 교통량 (<b>다른 축</b>, 모양만)</span>
     <span><span class="k" style="background:rgb(74,84,104)"></span>10 · 30 · 60 · 90분 눈금</span>
     <span id="capNote"></span>
     <span class="spacer"></span>
-    <span>⚠ y축을 휘었다 (γ=<span id="gam"></span>) — 눈금 간격이 위로 갈수록 좁다.
-      <b>높이의 비는 시간의 비가 아니다</b></span>
+    <span>⚠ y축을 휘었다 (γ=<span id="gam"></span>) — <b>높이의 비는 시간의 비가 아니다</b></span>
   </div>
 </div>
 <script>
@@ -444,13 +505,41 @@ const {DeckGL, PathLayer, PolygonLayer, ColumnLayer, ScatterplotLayer, TextLayer
        WebMercatorViewport} = deck;
 
 let caseKey = 'chuseok';
+let frame = -1;             /* -1 이면 하루 전체 (정지 화면) */
+let timer = null;
 const decks = {};
 
-/* 분 → 높이(m). **낮은 쪽을 늘린다** (감마 < 1) — 10분짜리 역이 멀리서도 보이게.
-   축 상단이 명절마다 다르므로 caseKey 를 거쳐 읽는다 */
+/* 분 → 높이(m). **낮은 쪽을 늘린다** (감마 < 1). 축 상단이 명절마다 다르다 */
 function hgt(min){
-  const top = D.cases[caseKey].yMaxMin;
-  return Math.pow(Math.max(0, min) / top, D.gamma) * D.ridgeMaxM;
+  return Math.pow(Math.max(0, min) / D.cases[caseKey].yMaxMin, D.gamma) * D.ridgeMaxM;
+}
+
+function hhmm(t){
+  return String(Math.floor(t/60)).padStart(2,'0') + ':' + String(t%60).padStart(2,'0');
+}
+
+/* 역 16개 값 → 벽 208칸 높이. **보간은 브라우저가 한다** — 프레임마다 208칸을
+   보내면 파일이 10배가 된다. 양 끝은 0 으로 내려 닫는다 (거기엔 역이 없다) */
+function interp(stations, vals){
+  const xs = [Math.max(0, stations[0].offset_km - D.taperKm)];
+  const ys = [0];
+  stations.forEach((s,i) => { xs.push(s.offset_km); ys.push(vals[i]); });
+  xs.push(Math.min(D.corridorKm, stations[stations.length-1].offset_km + D.taperKm));
+  ys.push(0);
+  let j = 0;
+  return D.sampleKm.map(x => {
+    if(x <= xs[0] || x >= xs[xs.length-1]) return 0;
+    while(j < xs.length-2 && xs[j+1] < x) j++;
+    while(j > 0 && xs[j] > x) j--;
+    const t = (x - xs[j]) / ((xs[j+1] - xs[j]) || 1);
+    return ys[j] + (ys[j+1] - ys[j]) * t;
+  });
+}
+
+/* 지금 화면에 쓸 역별 값 */
+function values(stage){
+  const S = D.cases[caseKey].stages[stage];
+  return frame < 0 ? S.stations.map(s => s.p95) : S.frames[frame];
 }
 
 /* 부산→서울 이 화면에서 몇 시 방향인가 — **재서 안다.** pitch 가 있으면 해석식이
@@ -462,7 +551,6 @@ function clockOf(base, bearing, w, h){
   return (Math.atan2(b[0]-a[0], -(b[1]-a[1])) * 180/Math.PI + 360) % 360 / 30;
 }
 
-/* 목표 시계방향이 나오는 bearing 을 1°씩 훑어 찾고 0.05° 로 좁힌다 */
 function solveBearing(base, target, w, h){
   const gap = c => Math.abs(((c - target + 18) % 12) - 6);
   let best = {d: Infinity, b: 0};
@@ -484,9 +572,9 @@ function initView(el){
   try{
     /* 위를 넉넉히 비운다 — 기울여 보면 벽이 **위로 자라** 윗공간을 먹는다 */
     f = new WebMercatorViewport({width:w, height:h})
-          .fitBounds(b, {padding:{top:104, bottom:20, left:40, right:40}});
+          .fitBounds(b, {padding:{top:92, bottom:18, left:34, right:34}});
   }catch(e){}
-  const base = {longitude:f.longitude, latitude:f.latitude, zoom:f.zoom - 0.30,
+  const base = {longitude:f.longitude, latitude:f.latitude, zoom:f.zoom - 0.18,
                 pitch:c.pitch, bearing:0};
   return {...base, bearing: solveBearing(base, c.seoulClock, w, h)};
 }
@@ -507,15 +595,15 @@ function wall(id, edges, heightsM, color){
   });
 }
 
-/* 이름을 붙일 역 고르기. 가까이 붙은 역은 하나만 — 16곳이 415km 에 몰려 있다 */
 const LABEL_MAX = 4, LABEL_MIN_GAP_KM = 32;
-function labelled(rows){
+function labelled(rows, vals){
   const out = [];
-  for(const r of [...rows].sort((a,b) => b.p95 - a.p95)){
+  const idx = rows.map((r,i) => i).sort((a,b) => vals[b] - vals[a]);
+  for(const i of idx){
     if(out.length >= LABEL_MAX) break;
-    if(r.p95 < D.cases[caseKey].yMaxMin * 0.20) break;
-    if(out.some(o => Math.abs(o.offset_km - r.offset_km) < LABEL_MIN_GAP_KM)) continue;
-    out.push(r);
+    if(vals[i] < D.cases[caseKey].yMaxMin * 0.20) break;
+    if(out.some(o => Math.abs(o.r.offset_km - rows[i].offset_km) < LABEL_MIN_GAP_KM)) continue;
+    out.push({r:rows[i], v:vals[i]});
   }
   return out;
 }
@@ -526,23 +614,26 @@ function median(xs){
 }
 
 function layers(stage, tip){
-  const C = D.cases[caseKey], S = C.stages[stage];
-  const rows = S.stations;
-  const peakRow = rows.reduce((a,b) => b.p95 > a.p95 ? b : a);
-  const capped = rows.filter(r => r.cap >= 0.5);
-  const crest = D.crest.map((p,i) => [p[0], p[1], hgt(S.heights[i])]);
-  const tFrac = C.traffic.heights;
-  const tMax = D.ridgeMaxM * D.trafficMaxFrac;
+  const C = D.cases[caseKey], rows = C.stages[stage].stations;
+  const vals = values(stage);
+  const heights = interp(rows, vals).map(hgt);
+  const crest = D.crest.map((p,i) => [p[0], p[1], heights[i]]);
+  const pk = vals.indexOf(Math.max(...vals));
+  const capped = rows.filter((r,i) => r.cap >= 0.5 && vals[i] > 0);
+  /* 재생 중에는 그 시각의 교통량, 정지 화면에서는 가장 붐비는 시각 */
+  const tScale = (frame < 0 ? 1 : (C.traffic.byFrame[frame] || 0))
+                 * D.ridgeMaxM * D.trafficMaxFrac;
 
   return [
     ...(D.outline.length ? [new PathLayer({id:'kr', data:D.outline.map(p=>({path:p})),
-        getPath:d=>d.path, getColor:[56,63,78,180], widthMinPixels:1, getWidth:1})] : []),
+        getPath:d=>d.path, getColor:[58,65,80,185], widthMinPixels:1, getWidth:1})] : []),
     new PathLayer({id:'road', data:[{path:D.road}], getPath:d=>d.path,
       getColor:[92,102,122,200], widthMinPixels:1.3, getWidth:2}),
 
     /* 교통량 — 나란히 선 또 하나의 면. 축이 다르다는 것을 크기와 색으로 말한다 */
-    ...(tFrac.length
-        ? [wall('traf_'+stage, D.trafficWall, tFrac.map(v => v * tMax), [92,150,130,150])]
+    ...(C.traffic.share.length
+        ? [wall('traf_'+stage, D.trafficWall,
+                C.traffic.share.map(v => v * tScale), [92,150,130,165])]
         : []),
 
     /* 눈금실 — **간격이 고르지 않은 것이 y축을 휘었다는 표시다** */
@@ -551,41 +642,40 @@ function layers(stage, tip){
       getPath:d=>d.path, getColor:[74,84,104,140], widthMinPixels:1, getWidth:1})),
 
     /* 등성이 — 꼭짓점을 이은 선 **아래를 면으로** 채운다 */
-    wall('ridge_'+stage, D.ridgeWall, S.heights.map(hgt), [226,118,80,215]),
+    wall('ridge_'+stage, D.ridgeWall, heights, [226,118,80,215]),
 
-    /* 꼭대기 선 — 면적그래프의 윤곽선 */
     new PathLayer({id:'crest_'+stage, data:[{path:crest}], getPath:d=>d.path,
       getColor:[250,176,132,255], widthMinPixels:2, getWidth:2}),
 
-    /* 가장 높은 역에 점 하나 — 첨부한 그래프의 "최대 N분" 과 같은 자리 */
-    new ScatterplotLayer({id:'pk_'+stage, data:[peakRow],
-      getPosition:d=>[d.lon, d.lat, hgt(d.p95)],
-      getFillColor:[250,196,160,255], getRadius:4, radiusUnits:'pixels',
-      radiusMinPixels:4}),
-    new TextLayer({id:'pkt_'+stage, data:[peakRow],
-      getPosition:d=>[d.lon, d.lat, hgt(d.p95)],
-      getText:d=>'최대 ' + d.p95.toFixed(1) + '분',
-      getSize:11.5, getColor:[250,214,188,240], getPixelOffset:[0,-26],
-      fontFamily:'"Malgun Gothic",sans-serif', characterSet:'auto',
-      getTextAnchor:'middle', getAlignmentBaseline:'bottom'}),
+    ...(vals[pk] > 0 ? [
+      new ScatterplotLayer({id:'pk_'+stage, data:[{r:rows[pk], v:vals[pk]}],
+        getPosition:d=>[d.r.lon, d.r.lat, hgt(d.v)],
+        getFillColor:[250,196,160,255], getRadius:4, radiusUnits:'pixels',
+        radiusMinPixels:4}),
+      new TextLayer({id:'pkt_'+stage, data:[{r:rows[pk], v:vals[pk]}],
+        getPosition:d=>[d.r.lon, d.r.lat, hgt(d.v)],
+        getText:d=>'최대 ' + d.v.toFixed(1) + '분',
+        getSize:11.5, getColor:[250,214,188,240], getPixelOffset:[0,-26],
+        fontFamily:'"Malgun Gothic",sans-serif', characterSet:'auto',
+        getTextAnchor:'middle', getAlignmentBaseline:'bottom'})] : []),
 
     /* 인내 상한에 닿은 역은 납작한 모자 — 여기서는 더 나쁜 것을 못 센다 */
     ...(capped.length ? [new ColumnLayer({id:'cap_'+stage, data:capped,
         diskResolution:14, radius:4200, extruded:false, material:false,
-        getPosition:d=>[d.lon, d.lat, hgt(d.p95)],
+        getPosition:d=>[d.lon, d.lat, hgt(vals[rows.indexOf(d)])],
         getFillColor:[216,178,74,230]})] : []),
 
-    new TextLayer({id:'lab_'+stage, data:labelled(rows),
-      getPosition:d=>[d.lon, d.lat, hgt(d.p95)],
-      getText:d=>d.name.replace('휴게소',''),
+    new TextLayer({id:'lab_'+stage, data:labelled(rows, vals),
+      getPosition:d=>[d.r.lon, d.r.lat, hgt(d.v)],
+      getText:d=>d.r.name.replace('휴게소',''),
       getSize:11, getColor:[228,226,221,215], getPixelOffset:[0,-12],
       fontFamily:'"Malgun Gothic",sans-serif', characterSet:'auto',
       getTextAnchor:'middle', getAlignmentBaseline:'bottom'}),
 
     /* 집는 것은 역 자리에 둔 투명 기둥이 맡는다 — 벽을 집으면 조각 번호만 나온다 */
-    new ColumnLayer({id:'hit_'+stage, data:rows, diskResolution:8, radius:5200,
-      extruded:true, pickable:true, material:false, opacity:0.001,
-      getPosition:d=>[d.lon, d.lat], getElevation:d=>hgt(d.p95),
+    new ColumnLayer({id:'hit_'+stage, data:rows.map((r,i) => ({...r, v:vals[i]})),
+      diskResolution:8, radius:5200, extruded:true, pickable:true, material:false,
+      opacity:0.001, getPosition:d=>[d.lon, d.lat], getElevation:d=>hgt(d.v),
       getFillColor:[255,255,255,8],
       onHover:info => {
         if(!info.object){ tip.style.display='none'; return; }
@@ -593,15 +683,15 @@ function layers(stage, tip){
         tip.style.display='block';
         tip.style.left = (info.x + 12) + 'px';
         tip.style.top  = (info.y + 12) + 'px';
-        tip.innerHTML = '<b>' + o.name + '</b><br/>p95 대기 <b>' + o.p95.toFixed(1)
-          + '분</b><br/>' + o.offset_km.toFixed(0) + 'km 지점 · 충전 '
-          + Math.round(o.visits) + '대'
+        tip.innerHTML = '<b>' + o.name + '</b><br/>p95 대기 <b>' + o.v.toFixed(1)
+          + '분</b><br/>' + o.offset_km.toFixed(0) + 'km 지점'
+          + (frame < 0 ? ' · 하루 충전 ' + Math.round(o.visits) + '대'
+                       : ' · ' + hhmm(D.times[frame]) + ' 앞뒤 ' + D.windowMin + '분')
           + (o.cap >= 0.5 ? '<br/><span style="color:#d8b24a">인내 상한에 닿음</span>' : '');
       }}),
   ];
 }
 
-/* 한 칸을 끌면 셋이 같이 — 시야가 다르면 비교가 아니다 */
 function sync(from, vs){
   for(const k in decks) if(k !== from) decks[k].deck.setProps({viewState:vs});
 }
@@ -639,12 +729,20 @@ function render(){
   document.getElementById('gam').textContent = D.gamma;
   document.getElementById('bChuseok').setAttribute('aria-pressed', caseKey==='chuseok');
   document.getElementById('bSeollal').setAttribute('aria-pressed', caseKey==='seollal');
+  document.getElementById('bWhole').setAttribute('aria-pressed', frame < 0);
+  document.getElementById('clock').textContent = frame < 0 ? '하루' : hhmm(D.times[frame]);
+  document.getElementById('winNote').textContent = frame < 0
+    ? '정지 화면은 하루 전체 p95 (시드마다 잡고 평균)'
+    : '그 시각 앞뒤 ' + D.windowMin + '분 · 시드 ' + C.seeds + '개를 모아 p95';
+
+  const sc = document.getElementById('scrub');
+  sc.min = C.from; sc.max = C.to;
+  if(frame >= 0) sc.value = frame;
 
   let nCap = 0;
   D.stages.forEach(s => {
-    const rows = C.stages[s.id].stations;
-    const vals = rows.map(r => r.p95);
-    const cap = rows.filter(r => r.cap >= 0.5).length;
+    const rows = C.stages[s.id].stations, vals = values(s.id);
+    const cap = rows.filter((r,i) => r.cap >= 0.5 && vals[i] > 0).length;
     nCap += cap;
     document.getElementById('st_' + s.id).innerHTML =
       '<div class="big">' + Math.max(...vals).toFixed(1)
@@ -660,10 +758,36 @@ function render(){
     : '';
 }
 
+function stop(){
+  if(timer){ clearInterval(timer); timer = null; }
+  document.getElementById('bPlay').textContent = '▶ 재생';
+  document.getElementById('bPlay').setAttribute('aria-pressed', false);
+}
+
+function play(){
+  const C = D.cases[caseKey];
+  if(frame < 0 || frame >= C.to) frame = C.from;
+  document.getElementById('bPlay').textContent = '❚❚ 멈춤';
+  document.getElementById('bPlay').setAttribute('aria-pressed', true);
+  timer = setInterval(() => {
+    frame = frame >= D.cases[caseKey].to ? D.cases[caseKey].from : frame + 1;
+    render();
+  }, 170);
+  render();
+}
+
 buildPanels();
 render();
+document.getElementById('bPlay').onclick = () => timer ? stop() : play();
+document.getElementById('bWhole').onclick = () => { stop(); frame = -1; render(); };
+document.getElementById('scrub').oninput = e => {
+  stop(); frame = +e.target.value; render();
+};
 document.getElementById('bChuseok').onclick = () => { caseKey='chuseok'; render(); };
 document.getElementById('bSeollal').onclick = () => { caseKey='seollal'; render(); };
+addEventListener('keydown', e => {
+  if(e.code === 'Space'){ e.preventDefault(); timer ? stop() : play(); }
+});
 addEventListener('resize', () => { buildPanels(); render(); });
 </script></body></html>
 """
@@ -676,9 +800,9 @@ def main() -> int:
     ap.add_argument("--runs-dir", type=Path, default=None)
     ap.add_argument("--db", type=Path, default=None)
     ap.add_argument("--seoul-clock", type=float, default=SEOUL_CLOCK,
-                    help="부산→서울 을 화면 몇 시 방향에 둘지. **9 가 수평이고 "
-                         "거기서 단면이 가장 잘 읽힌다** — 11 로 올리면 높이축과 "
-                         "코리도축이 겹쳐 서로 가린다 (모듈 문서의 표)")
+                    help="부산→서울 을 화면 몇 시 방향에 둘지. **9 가 수평이고 거기서 "
+                         "단면이 가장 잘 읽힌다** — 11 로 올리면 높이축과 코리도축이 "
+                         "겹쳐 서로 가린다 (모듈 문서의 표)")
     ap.add_argument("--pitch", type=float, default=PITCH_DEG,
                     help="카메라 기울기(°). 올릴수록 벽이 높게 서고 코리도는 짧아진다")
     args = ap.parse_args()
@@ -702,18 +826,20 @@ def main() -> int:
           f"{(args.seoul_clock + 6) % 12:g}시 · pitch {args.pitch:g}°"
           f"   (bearing 은 브라우저가 창 크기에 맞춰 푼다)")
     print(f"  y축 감마 {Y_GAMMA} — 10분이 선형 대비 "
-          f"{(10/80) ** Y_GAMMA / (10/80):.2f}배 높게 선다 (추석 축 기준)")
+          f"{(10 / 80) ** Y_GAMMA / (10 / 80):.2f}배 높게 선다 (추석 축 기준)")
     for c in data["cases"].values():
+        span = f"{data['times'][c['from']] // 60:02d}시 ~ {data['times'][c['to']] // 60:02d}시"
         print(f"\n  {c['label']} · {c['sub']}  — 축 상단 {c['yMaxMin']:.0f}분 "
-              f"· 시드 {c['seeds']}개")
+              f"· 시드 {c['seeds']}개 · 재생 {span} ({c['to'] - c['from'] + 1}프레임)")
         for stage, title, _ in STAGES:
-            rows = c["stages"][stage]["stations"]
-            vals = np.array([r["p95"] for r in rows], float)
-            cap = sum(1 for r in rows if r["cap"] >= 0.5)
-            worst = max(rows, key=lambda r: r["p95"])
-            print(f"    {title:<10} 가장 높은 역 {vals.max():6.1f}분 ({worst['name']}) "
-                  f"· 역 평균 {vals.mean():5.1f}분 · 중앙 {np.median(vals):5.1f}분"
-                  + (f" · 상한에 닿은 역 {cap}곳" if cap else ""))
+            st = c["stages"][stage]
+            day = np.array([r["p95"] for r in st["stations"]], float)
+            peak = max((max(f), i) for i, f in enumerate(st["frames"]))
+            worst = max(st["stations"], key=lambda r: r["p95"])
+            print(f"    {title:<10} 하루 p95 최대 {day.max():6.1f}분 ({worst['name']})"
+                  f" · 중앙 {np.median(day):5.1f}분"
+                  f"   재생 중 최고 {peak[0]:6.1f}분 @ {data['times'][peak[1]] // 60:02d}:"
+                  f"{data['times'][peak[1]] % 60:02d}")
     return 0
 
 
