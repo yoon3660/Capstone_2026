@@ -18,6 +18,16 @@
       **시드마다 잡고 평균**한다 — 거기서는 시드 하나의 사고를 섞으면 안 된다.
       창 안에 차가 3대 미만이면 0 으로 둔다. p95 가 뜻을 갖지 못한다.
 
+### 속도 — **균등해지는 구간에서 느려진다**
+
+한 칸 460ms 로 간다 (하루 약 25초). 170ms 는 2단계와 4단계를 견줄 틈이 없었다
+(2026-11-28). 그 중 **세 엔진이 가장 잘 갈리는 구간만 3배** 느리게 지나간다 —
+어느 구간인지는 `slow_window()` 가 **재서** 고른다. 재생줄 아래 띠가 그 구간이고,
+"느리게" 를 누르면 전체가 한 번 더 반으로 느려진다.
+
+    추석  14:00~16:30  꼭대기 MNL 72.9→72.8 · S4 52.8→35.2   몸통 29.5→17.8 vs 7.8→3.1
+    설    10:30~13:00  꼭대기 MNL 117.2→118.8 · S4 63.3→103.9  몸통 32.0→57.7 vs 13.2→19.8
+
 ## 높이는 **역별 p95 대기**다
 
     왜 평균이 아닌가   역 하나의 평균은 한산한 새벽이 섞여 꼭짓점을 깎는다
@@ -30,14 +40,28 @@
 보간한 자리에 측정값이 있는 척하지 않는다. 양 끝은 0 으로 내려 닫는다 (거기엔 역이
 없다).
 
-## ⚠ y축을 **일부러 휘었다** — 눈금 간격을 보면 보인다
+## ⚠ y축은 **구간마다 기울기가 다르다** — 눈금 간격을 보면 보인다
 
-    높이 = 축상단높이 × (분 / 축상단분) ^ 0.68
+감마 한 개로 휘던 것(0.68)을 **꺾은선**으로 바꿨다 — *"1부터 10까지는 한 칸씩 상승하는데
+10부터 20까지는 한번에 두 칸씩 올라가게"* (2026-11-28). 축상단 대비 비율로 적으면:
 
-감마 0.68 이라 **낮은 쪽이 늘어난다** — 10분짜리 역이 선형에서는 축의 12%인데 여기서는
-24% 가 된다. 멀리서도 "10분은 기다린다" 가 보이게 하려고 그랬다. 대신 **높이의 비가
-시간의 비가 아니다**: 두 배 높다고 두 배 기다리는 게 아니다. 10·30·60·90분 눈금실을
-깔아 두었으니 **간격이 위로 갈수록 좁아지는 것**이 곧 그 표시다.
+    분 / 축상단      0  →  1/16  →  3/16  →   1
+    높이 / 축상단    0  →  0.07  →  0.35  → 1.00
+    그 구간의 기울기    1.12     2.24     0.80
+
+**두 번째 구간이 바로 앞 구간의 정확히 2배**다 — 말 그대로 "한 칸씩" 에서 "두 칸씩"
+이다. 거기가 세 엔진의 몸통이 갈리는 띠다 (추석 축 80분에서는 5~15분, 설 축 120분
+에서는 7.5~22.5분). 마지막 꺾임이 (1, 1) 이라 **축상단을 넘어 화면 밖으로 나가는 벽이
+없다**.
+
+    ⚠ **꼭대기를 누르면 안 된다.** 처음에 꼭대기 구간 기울기를 0.32 까지 떨어뜨렸더니
+      50~75분이 전부 축의 88~95% 에 뭉쳐 **MNL 72.9분과 S4 52.8분의 높이가 거의 같아
+      보였다**. 쏠림을 드러내려던 왜곡이 비교 자체를 지웠다. 셋째 구간부터는 곧게 간다.
+
+10분은 선형에서 축의 12%인데 여기서는 **21%** 다 — *"10분만 기다려도 멀리서 보이게"*
+라는 조건을 지킨다. 대신 **높이의 비가 시간의 비가 아니다**: 두 배 높다고 두 배
+기다리는 게 아니다. 10·30·60·90분 눈금실을 깔아 두었으니 **간격이 고르지 않은 것**이
+곧 그 표시다.
 
 ## ⚠ y축 상단은 **명절마다 다르다**
 
@@ -142,8 +166,15 @@ SEEDS = tuple(range(1, 11))
 #: 축 상단이 이 높이(m)가 된다. 코리도 415km 의 **27%** — 줌이 달라져도 비율이 같다
 RIDGE_MAX_M = 112_000.0
 
-#: y축 감마. 1 이면 선형. **1 보다 작으면 낮은 쪽이 늘어난다** — 모듈 문서의 경고 참고
-Y_GAMMA = 0.68
+#: y축 꺾은선. (분/축상단, 높이/축상단) 을 잇는다. **구간마다 기울기가 다르다** —
+#: 두 번째 구간(세 엔진이 갈리는 띠)이 가장 급하고 꼭대기가 가장 완만하다. 모듈 문서 참고.
+#: 마지막이 (1, 1) 이라야 **축상단을 넘는 벽이 없다** (화면 밖으로 안 나간다)
+Y_STOPS = (
+    (0.0000, 0.00),
+    (0.0625, 0.07),   # 기울기 1.12
+    (0.1875, 0.35),   # 기울기 2.24  ★ 바로 앞 구간의 **정확히 2배**
+    (1.0000, 1.00),   # 기울기 0.80  — 여기서부터는 **곧게** 간다
+)
 
 #: 벽을 몇 km 마다 쪼개나. 잘게 쪼갤수록 꼭대기 계단이 안 보인다 (415km / 2km = 208칸)
 SAMPLE_KM = 2.0
@@ -177,6 +208,16 @@ FRAME_MIN = 30.0
 WINDOW_MIN = 45.0
 MIN_CARS = 3
 
+#: 재생 — 한 칸에 머무는 시간(ms)과, '균등해지는 구간' 에서 몇 배 느려지나.
+#: 170ms 는 2단계와 4단계를 견줄 틈이 없었다 (2026-11-28)
+FRAME_MS = 460
+SLOW_MULT = 3.0
+
+#: `slow_window()` 의 손잡이. 모듈 문서가 아니라 **그 함수의 docstring** 에 이유가 있다
+SLOW_LIVE_MIN = 0.60      # 세 칸 모두 역의 이 비율 이상이 살아 있어야 '배치' 가 보인다
+SLOW_KEEP_FRAC = 0.70     # 최고점의 이 비율 이상인 프레임만 구간에 넣는다
+SLOW_MAX_FRAMES = 8       # 구간이 이보다 길면 재생이 기어간다 (8칸 = 4시간)
+
 #: 부산→서울 이 화면에서 놓일 시계방향. **9시가 수평**이고 거기서 가장 잘 읽힌다.
 #: 10 으로 둔다 — 대각선은 살리면서 단면도 읽힌다 (모듈 문서의 맞바꿈 표)
 SEOUL_CLOCK = 10.0
@@ -206,6 +247,17 @@ def charge_events(case: dict, stage: str, seed: int, runs_dir: Path) -> pd.DataF
 
 def frame_times() -> np.ndarray:
     return np.arange(0.0, 1440.0 + FRAME_MIN, FRAME_MIN)
+
+
+def y_height(frac: float) -> float:
+    """축상단 대비 **분**의 비율 → 축상단 대비 **높이**의 비율.
+
+    브라우저의 `hgt()` 와 **같은 꺾은선**이다. 여기서는 화면·로그에 적을 숫자를 내는
+    데만 쓴다 — 벽 높이는 브라우저가 매긴다 (프레임마다 208칸을 보내면 파일이 10배다).
+    """
+
+    return float(np.interp(min(max(frac, 0.0), 1.0),
+                           [s[0] for s in Y_STOPS], [s[1] for s in Y_STOPS]))
 
 
 def measure(case: dict, stage: str, runs_dir: Path) -> dict:
@@ -258,6 +310,55 @@ def measure(case: dict, stage: str, runs_dir: Path) -> dict:
         "frames": frames,
         "seeds": len(evs),
     }
+
+
+def slow_window(stages: dict, y_max: float, lo: int, hi: int) -> list[int]:
+    """재생을 늦출 구간 — **눈대중이 아니라 재서 고른다.**
+
+    조건 **둘을 먼저 걸고** 나서 점수를 매긴다. 조건 없이 점수만 매기면 엉뚱한 데가
+    뽑힌다 (둘 다 실제로 겪었다, 2026-11-28):
+
+        세 칸 모두 역의 60% 이상이 살아 있다   S2·S4 가 텅 빈 프레임은 '균등' 이 아니라
+                                               **'없음'** 이다 — 추석 18:30~23:00 이
+                                               그래서 1등으로 뽑혔다
+        아무 칸도 인내 상한에 닿지 않았다      거기서는 세 꼭대기가 다 120분에 붙어
+                                               **견줄 수가 없다** — 설 13:30 부터가 그렇다
+
+    점수 = 살아있는 역 비율 × (중앙값 차 + 최댓값 차) / 축상단. **몸통이 갈리는 것과
+    꼭대기가 눌리는 것을 같이 센다** — 둘 중 하나만 보면 한쪽으로 쏠린다.
+
+    ⚠ **Gini 는 쓰면 안 된다.** 역 16곳 중 대부분이 0인 프레임에서 **거꾸로 올라간다**
+      — S4 가 전부 눌러 놓으면 "0 사이에 몇 개만 솟은" 모양이 되어 불평등이 커 보인다.
+      처음에 Gini 로 재서 S4 가 가장 균등한 시각을 가장 쏠린 시각으로 읽었다.
+    """
+
+    names = list(stages)
+    first, last = names[0], names[-1]
+    n = len(stages[first]["frames"][lo]) or 1
+
+    scores: dict[int, float] = {}
+    for i in range(lo, hi + 1):
+        v = {s: np.asarray(stages[s]["frames"][i], dtype=float) for s in names}
+        live = {s: float((v[s] > 0).sum()) / n for s in names}
+        if min(live.values()) < SLOW_LIVE_MIN:
+            continue
+        if max(float(a.max()) for a in v.values()) >= PATIENCE_CAP_MIN:
+            continue
+        gap = ((float(np.median(v[first])) - float(np.median(v[last])))
+               + (float(v[first].max()) - float(v[last].max())))
+        scores[i] = float(np.mean(list(live.values())) * gap / y_max)
+
+    if not scores or max(scores.values()) <= 0:
+        return []
+    best = max(scores.values())
+    keep = {i for i, s in scores.items() if s >= best * SLOW_KEEP_FRAC}
+    peak = max(scores, key=lambda i: scores[i])
+    a = b = peak
+    while a - 1 in keep and b - a + 1 < SLOW_MAX_FRAMES:
+        a -= 1
+    while b + 1 in keep and b - a + 1 < SLOW_MAX_FRAMES:
+        b += 1
+    return [a, b]
 
 
 def station_geometry(corridor: str, db: Path, cl: pd.DataFrame) -> dict[str, dict]:
@@ -400,12 +501,13 @@ def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
             }
         live = [i for i, _ in enumerate(frame_times())
                 if any(max(st["frames"][i]) > 0 for st in stages.values())]
+        a, b = (live[0], live[-1]) if live else (0, 0)
         cases[key] = {
             "label": case["label"], "sub": case["sub"],
             "yMaxMin": case["y_max_min"], "seeds": n_seeds,
             "stages": stages, "traffic": traffic(case),
-            "from": live[0] if live else 0,
-            "to": live[-1] if live else 0,
+            "from": a, "to": b,
+            "slow": slow_window(stages, case["y_max_min"], a, b),
         }
 
     return {
@@ -421,7 +523,9 @@ def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
         "stages": [{"id": s, "title": t, "note": n} for s, t, n in STAGES],
         "times": [int(t) for t in frame_times()],
         "ridgeMaxM": RIDGE_MAX_M,
-        "gamma": Y_GAMMA,
+        "yStops": [list(s) for s in Y_STOPS],
+        "frameMs": FRAME_MS,
+        "slowMult": SLOW_MULT,
         "trafficMaxFrac": TRAFFIC_MAX_FRAC,
         "refMin": list(REF_MIN),
         "capMin": PATIENCE_CAP_MIN,
@@ -453,7 +557,7 @@ HTML = r"""<!doctype html>
      그대로 두면 전체 화면 캔버스가 버튼들을 덮어 **클릭이 하나도 안 먹는다**
      (2026-11-28: 재생·추석/설이 전부 죽어 있었다). 캔버스는 칸 안에 가두고,
      머리말·재생줄·꼬리말은 그 위로 올린다 */
-  #bar,#play,#foot{position:relative;z-index:10}
+  #bar,#play,#notes,#foot{position:relative;z-index:10}
   #panels{flex:1;display:flex;min-height:0;position:relative;z-index:1}
   .panel{flex:1;position:relative;border-right:1px solid #262b36;overflow:hidden}
   .panel:last-child{border-right:0}
@@ -471,7 +575,14 @@ HTML = r"""<!doctype html>
     border-top:1px solid #262b36}
   #clock{font-variant-numeric:tabular-nums;font-size:15px;font-weight:600;
     min-width:58px;letter-spacing:-.01em}
-  #scrub{flex:1;accent-color:#e2764f;height:3px}
+  #scrubWrap{flex:1;position:relative;padding-bottom:7px}
+  #scrub{width:100%;margin:0;accent-color:#e2764f;height:3px;display:block}
+  /* '균등해지는 구간' 띠. 범위막대의 양 끝은 손잡이 반쪽만큼 들어와 있어 **대략만** 맞다 */
+  #slowBand{position:absolute;left:0;right:0;bottom:0;height:3px;pointer-events:none}
+  #slowBand i{position:absolute;top:0;bottom:0;background:#6d7f52;border-radius:2px}
+  #notes{display:flex;gap:16px;align-items:baseline;padding:0 18px 9px;
+    color:#8d93a1;font-size:11.5px}
+  #notes b{color:#c6cfb2;font-weight:600}
   #foot{display:flex;gap:20px;align-items:center;padding:8px 18px 10px;
     border-top:1px solid #1d222c;color:#8d93a1;font-size:11.5px;flex-wrap:wrap}
   .k{display:inline-block;width:11px;height:11px;border-radius:2px;
@@ -493,9 +604,17 @@ HTML = r"""<!doctype html>
   <div id="play">
     <button class="btn" id="bPlay">▶ 재생</button>
     <span id="clock">하루</span>
-    <input id="scrub" type="range" min="0" max="1" step="1" value="0"/>
+    <div id="scrubWrap">
+      <input id="scrub" type="range" min="0" max="1" step="1" value="0"/>
+      <div id="slowBand"><i id="slowBar"></i></div>
+    </div>
+    <button class="btn" id="bHalf" aria-pressed="false">느리게</button>
     <button class="btn" id="bWhole" aria-pressed="true">하루 전체</button>
-    <span class="sub" id="winNote"></span>
+  </div>
+  <div id="notes">
+    <span id="slowNote"></span>
+    <span class="spacer"></span>
+    <span id="winNote"></span>
   </div>
   <div id="foot">
     <span><span class="k" style="background:rgb(226,118,80)"></span>대기시간 — 역별 p95</span>
@@ -503,7 +622,8 @@ HTML = r"""<!doctype html>
     <span><span class="k" style="background:rgb(74,84,104)"></span>10 · 30 · 60 · 90분 눈금</span>
     <span id="capNote"></span>
     <span class="spacer"></span>
-    <span>⚠ y축을 휘었다 (γ=<span id="gam"></span>) — <b>높이의 비는 시간의 비가 아니다</b></span>
+    <span>⚠ y축은 <b>구간마다 기울기가 다르다</b> — 축의 <span id="slope"></span> ·
+      <b>높이의 비는 시간의 비가 아니다</b></span>
   </div>
 </div>
 <script>
@@ -514,11 +634,29 @@ const {DeckGL, PathLayer, PolygonLayer, ColumnLayer, ScatterplotLayer, TextLayer
 let caseKey = 'chuseok';
 let frame = -1;             /* -1 이면 하루 전체 (정지 화면) */
 let timer = null;
+let running = false;
+let halfSpeed = false;      /* "느리게" 를 누르면 전체가 한 번 더 반으로 */
 const decks = {};
 
-/* 분 → 높이(m). **낮은 쪽을 늘린다** (감마 < 1). 축 상단이 명절마다 다르다 */
+/* 분 → 높이(m). **구간마다 기울기가 다른 꺾은선**을 탄다 (모듈 문서의 표).
+   마지막 꺾임이 (1,1) 이라 **축상단을 넘는 벽이 없다** — 화면 밖으로 안 나간다 */
 function hgt(min){
-  return Math.pow(Math.max(0, min) / D.cases[caseKey].yMaxMin, D.gamma) * D.ridgeMaxM;
+  const x = Math.max(0, min) / D.cases[caseKey].yMaxMin, S = D.yStops;
+  if(x >= 1) return D.ridgeMaxM;
+  let i = 0;
+  while(i < S.length - 2 && S[i+1][0] < x) i++;
+  const t = (x - S[i][0]) / ((S[i+1][0] - S[i][0]) || 1);
+  return (S[i][1] + (S[i+1][1] - S[i][1]) * t) * D.ridgeMaxM;
+}
+
+/* 이 프레임이 '균등해지는 구간' 안인가 — 거기서만 느려진다 (`slow_window()` 가 골랐다) */
+function inSlow(i){
+  const w = D.cases[caseKey].slow;
+  return w.length === 2 && i >= w[0] && i <= w[1];
+}
+
+function dwell(i){
+  return D.frameMs * (inSlow(i) ? D.slowMult : 1) * (halfSpeed ? 2 : 1);
 }
 
 function hhmm(t){
@@ -740,10 +878,14 @@ function render(){
   document.getElementById('caseSub').textContent = C.label + ' · ' + C.sub;
   document.getElementById('axisTop').textContent = C.yMaxMin.toFixed(0) + '분';
   document.getElementById('nSeed').textContent = C.seeds;
-  document.getElementById('gam').textContent = D.gamma;
+  /* 눈금을 축의 몇 %에 두는지 그대로 적는다 — **간격이 고르지 않은 것이 왜곡의 표시다** */
+  document.getElementById('slope').textContent = D.refMin
+    .filter(m => m <= C.yMaxMin)
+    .map(m => m + '분=' + Math.round(100 * hgt(m) / D.ridgeMaxM) + '%').join(' · ');
   document.getElementById('bChuseok').setAttribute('aria-pressed', caseKey==='chuseok');
   document.getElementById('bSeollal').setAttribute('aria-pressed', caseKey==='seollal');
   document.getElementById('bWhole').setAttribute('aria-pressed', frame < 0);
+  document.getElementById('bHalf').setAttribute('aria-pressed', halfSpeed);
   document.getElementById('clock').textContent = frame < 0 ? '하루' : hhmm(D.times[frame]);
   document.getElementById('winNote').textContent = frame < 0
     ? '정지 화면은 하루 전체 p95 (시드마다 잡고 평균)'
@@ -752,6 +894,24 @@ function render(){
   const sc = document.getElementById('scrub');
   sc.min = C.from; sc.max = C.to;
   if(frame >= 0) sc.value = frame;
+
+  /* 느려지는 구간을 재생줄 아래 띠로 보인다. **명절마다 다르다** */
+  const w = C.slow, bar = document.getElementById('slowBar');
+  if(w.length === 2 && C.to > C.from){
+    const a = (w[0] - C.from) / (C.to - C.from), b = (w[1] - C.from) / (C.to - C.from);
+    bar.style.display = 'block';
+    bar.style.left = (100 * a) + '%';
+    bar.style.width = Math.max(0.8, 100 * (b - a)) + '%';
+  }else{
+    bar.style.display = 'none';
+  }
+  document.getElementById('slowNote').innerHTML = w.length === 2
+    ? '<span class="k" style="background:#6d7f52"></span>'
+      + hhmm(D.times[w[0]]) + '~' + hhmm(D.times[w[1]])
+      + ' — <b>세 엔진이 가장 잘 갈리는 구간</b>이라 ' + D.slowMult + '배 느리게'
+      + (halfSpeed ? ' · 전체 2배 느리게' : '')
+      + (frame >= 0 && inSlow(frame) ? ' <b>← 지금 여기</b>' : '')
+    : '';
 
   let nCap = 0;
   D.stages.forEach(s => {
@@ -773,34 +933,43 @@ function render(){
 }
 
 function stop(){
-  if(timer){ clearInterval(timer); timer = null; }
+  if(timer){ clearTimeout(timer); timer = null; }
+  running = false;
   document.getElementById('bPlay').textContent = '▶ 재생';
   document.getElementById('bPlay').setAttribute('aria-pressed', false);
+}
+
+/* `setInterval` 이 아니라 **한 칸마다 다시 거는 `setTimeout`** 이다 — 칸마다 머무는
+   시간이 다르기 때문이다 (균등해지는 구간에서 3배 느려진다) */
+function tick(){
+  frame = frame >= D.cases[caseKey].to ? D.cases[caseKey].from : frame + 1;
+  render();
+  timer = setTimeout(tick, dwell(frame));
 }
 
 function play(){
   const C = D.cases[caseKey];
   if(frame < 0 || frame >= C.to) frame = C.from;
+  running = true;
   document.getElementById('bPlay').textContent = '❚❚ 멈춤';
   document.getElementById('bPlay').setAttribute('aria-pressed', true);
-  timer = setInterval(() => {
-    frame = frame >= D.cases[caseKey].to ? D.cases[caseKey].from : frame + 1;
-    render();
-  }, 170);
   render();
+  timer = setTimeout(tick, dwell(frame));
 }
 
 buildPanels();
 render();
-document.getElementById('bPlay').onclick = () => timer ? stop() : play();
+document.getElementById('bPlay').onclick = () => running ? stop() : play();
 document.getElementById('bWhole').onclick = () => { stop(); frame = -1; render(); };
+document.getElementById('bHalf').onclick = () => { halfSpeed = !halfSpeed; render(); };
 document.getElementById('scrub').oninput = e => {
   stop(); frame = +e.target.value; render();
 };
+/* 명절을 바꾸면 **구간도 바뀐다** — 재생 중이면 그 자리에서 다음 칸부터 새 속도로 */
 document.getElementById('bChuseok').onclick = () => { caseKey='chuseok'; render(); };
 document.getElementById('bSeollal').onclick = () => { caseKey='seollal'; render(); };
 addEventListener('keydown', e => {
-  if(e.code === 'Space'){ e.preventDefault(); timer ? stop() : play(); }
+  if(e.code === 'Space'){ e.preventDefault(); running ? stop() : play(); }
 });
 /* 창 크기가 바뀌면 보는 각을 다시 풀어야 한다 (bearing 이 창 비율에 걸린다).
    끌면 수십 번 들어오므로 **묶어서 한 번만** 다시 만든다 */
@@ -845,12 +1014,26 @@ def main() -> int:
     print(f"  보는 각 — 서울 {args.seoul_clock:g}시 · 부산 "
           f"{(args.seoul_clock + 6) % 12:g}시 · pitch {args.pitch:g}°"
           f"   (bearing 은 브라우저가 창 크기에 맞춰 푼다)")
-    print(f"  y축 감마 {Y_GAMMA} — 10분이 선형 대비 "
-          f"{(10 / 80) ** Y_GAMMA / (10 / 80):.2f}배 높게 선다 (추석 축 기준)")
+    slopes = [(y1 - y0) / (x1 - x0) for (x0, y0), (x1, y1) in zip(Y_STOPS, Y_STOPS[1:], strict=False)]
+    print("  y축 꺾은선 — 구간 기울기 "
+          + " · ".join(f"{s:.2f}" for s in slopes)
+          + f"  (가장 급한 구간이 꼭대기보다 {max(slopes) / min(slopes):.1f}배)")
+    for top in (80.0, 120.0):
+        at = [f"{m:g}분={100 * y_height(m / top):.0f}%" for m in REF_MIN if m <= top]
+        linear = " · ".join(f"{100 * m / top:.0f}%" for m in REF_MIN if m <= top)
+        print(f"    축상단 {top:.0f}분:  " + " · ".join(at) + f"   (선형이면 {linear})")
     for c in data["cases"].values():
         span = f"{data['times'][c['from']] // 60:02d}시 ~ {data['times'][c['to']] // 60:02d}시"
+        slow = (f"{data['times'][c['slow'][0]] // 60:02d}:"
+                f"{data['times'][c['slow'][0]] % 60:02d} ~ "
+                f"{data['times'][c['slow'][1]] // 60:02d}:"
+                f"{data['times'][c['slow'][1]] % 60:02d}"
+                f" ({c['slow'][1] - c['slow'][0] + 1}칸, {SLOW_MULT:g}배 느리게)"
+                if c["slow"] else "없다 — 조건을 넘긴 프레임이 없다")
         print(f"\n  {c['label']} · {c['sub']}  — 축 상단 {c['yMaxMin']:.0f}분 "
-              f"· 시드 {c['seeds']}개 · 재생 {span} ({c['to'] - c['from'] + 1}프레임)")
+              f"· 시드 {c['seeds']}개 · 재생 {span} ({c['to'] - c['from'] + 1}프레임 "
+              f"· 한 칸 {FRAME_MS}ms)")
+        print(f"    균등해지는 구간  {slow}")
         for stage, title, _ in STAGES:
             st = c["stages"][stage]
             day = np.array([r["p95"] for r in st["stations"]], float)
