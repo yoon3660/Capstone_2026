@@ -449,9 +449,16 @@ HTML = r"""<!doctype html>
     background:#1b1f28;color:#aeb4c2;font-size:12px}
   .btn:hover{border-color:#49566f}
   .btn[aria-pressed="true"]{background:#2f3647;color:#fff;border-color:#49566f}
-  #panels{flex:1;display:flex;min-height:0}
-  .panel{flex:1;position:relative;border-right:1px solid #262b36}
+  /* ⚠ deck.gl 은 제 캔버스를 **<body> 밑에** 만들어 붙인다 (인스턴스마다 하나씩).
+     그대로 두면 전체 화면 캔버스가 버튼들을 덮어 **클릭이 하나도 안 먹는다**
+     (2026-11-28: 재생·추석/설이 전부 죽어 있었다). 캔버스는 칸 안에 가두고,
+     머리말·재생줄·꼬리말은 그 위로 올린다 */
+  #bar,#play,#foot{position:relative;z-index:10}
+  #panels{flex:1;display:flex;min-height:0;position:relative;z-index:1}
+  .panel{flex:1;position:relative;border-right:1px solid #262b36;overflow:hidden}
   .panel:last-child{border-right:0}
+  .gl{position:absolute;inset:0}
+  .gl canvas{position:absolute;left:0;top:0;width:100%;height:100%}
   .cap{position:absolute;left:14px;top:12px;z-index:2;pointer-events:none}
   .cap b{display:block;font-size:14px;font-weight:600}
   .cap span{color:#8d93a1;font-size:11.5px}
@@ -697,23 +704,30 @@ function sync(from, vs){
 }
 
 function buildPanels(){
+  /* ⚠ 먼저 **옛 deck 을 닫는다.** 안 닫고 innerHTML 을 비우면 캔버스만 사라지고
+     인스턴스는 살아서, 창 크기가 바뀔 때마다 <body> 밑에 캔버스가 쌓인다 */
+  for(const k in decks){ try{ decks[k].deck.finalize(); }catch(e){} delete decks[k]; }
+
   const host = document.getElementById('panels');
   host.innerHTML = '';
   D.stages.forEach(s => {
     const panel = document.createElement('div');
     panel.className = 'panel';
     panel.innerHTML =
+      '<div class="gl" id="gl_' + s.id + '"></div>' +
       '<div class="cap"><b>' + s.title + '</b><span>' + s.note + '</span></div>' +
       '<div class="stat" id="st_' + s.id + '"></div>' +
-      '<div class="tip" id="tip_' + s.id + '"></div>' +
-      '<canvas id="cv_' + s.id + '"></canvas>';
+      '<div class="tip" id="tip_' + s.id + '"></div>';
     host.appendChild(panel);
   });
   D.stages.forEach(s => {
-    const panel = document.getElementById('cv_' + s.id).parentElement;
+    const host2 = document.getElementById('gl_' + s.id);
     const tip = document.getElementById('tip_' + s.id);
     decks[s.id] = {deck: new DeckGL({
-      canvas:'cv_' + s.id, initialViewState:initView(panel), controller:true,
+      /* `parent`/`container` 둘 다 준다 — 판올림마다 이름이 달랐다. 이걸 안 주면
+         deck 이 <body> 에 전체 화면 캔버스를 붙여 UI 를 덮는다 */
+      parent: host2, container: host2,
+      initialViewState:initView(host2), controller:true,
       parameters:{clearColor:[0.075,0.086,0.11,1]},
       layers: layers(s.id, tip),
       onViewStateChange: ({viewState}) => { sync(s.id, viewState); return viewState; },
@@ -788,7 +802,13 @@ document.getElementById('bSeollal').onclick = () => { caseKey='seollal'; render(
 addEventListener('keydown', e => {
   if(e.code === 'Space'){ e.preventDefault(); timer ? stop() : play(); }
 });
-addEventListener('resize', () => { buildPanels(); render(); });
+/* 창 크기가 바뀌면 보는 각을 다시 풀어야 한다 (bearing 이 창 비율에 걸린다).
+   끌면 수십 번 들어오므로 **묶어서 한 번만** 다시 만든다 */
+let resizeTimer = null;
+addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { buildPanels(); render(); }, 250);
+});
 </script></body></html>
 """
 
