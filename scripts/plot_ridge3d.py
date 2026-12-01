@@ -92,13 +92,19 @@
 ## 여는 카메라 — **지도부터 보이고 그 다음 눕는다**
 
 처음부터 기울여 두면 "여기가 어디인가" 를 말하기 전에 그래프가 되어 버린다. 그래서
-열면 **위에서 북쪽을 위로 둔 전국 지도**를 0.9초 들고 있다가, 2.6초에 걸쳐 눕으면서
+열면 **위에서 북쪽을 위로 둔 전국 지도**를 1.4초 들고 있다가, 2.6초에 걸쳐 눕으면서
 코리도로 다가간다. 전국을 담을 때 pitch 0 · bearing 0 을 쓰는 건
 `plot_map3d.camera()` 의 선택을 그대로 따른 것이다 — 코리도에 맞춘 베어링으로
 돌리면 우리나라가 기울어져서 오히려 안 읽힌다.
 
-    0.0 ~ 0.9초   pitch 0 · bearing 0 · 전국 bbox      지도를 읽는다
-    0.9 ~ 3.5초   pitch 0→60 · 코리도 bbox            눕으면서 다가간다
+    0.0 ~ 1.4초   pitch 0 · bearing 0 · 전국 bbox      지도를 읽는다
+    1.4 ~ 4.0초   pitch 0→60 · 코리도 bbox            눕으면서 다가간다
+
+⚠ **시계는 첫 픽셀에서 시작한다.** 스크립트가 실행되는 순간부터 세면 WebGL 을
+올리고 글자판을 굽는 동안 시계만 돌아서, 사람이 처음 보는 화면이 이미 누워 있다.
+처음 낸 판이 그랬다 — 스크립트 97ms · 첫 픽셀 416ms 로 **0.32초를 먼저 까먹었고**,
+느린 기기에서는 지도 구간이 통째로 사라진다. 세 칸의 `onAfterRender` 가 한 번씩
+들어온 뒤에야 건다 (고치고 재니 시작 399ms · 첫 픽셀 400ms).
 
 ★ **돌 것이 거의 없다.** 서울 10시로 푼 bearing 이 칸 비율을 520×760 에서 300×600
 까지 바꿔 가며 재도 **2.75° ~ 2.9°** 다 — 코리도가 이미 북서~남동으로 누워 있어서
@@ -144,6 +150,7 @@ import argparse
 import json
 import math
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -267,7 +274,7 @@ WIDEN_TO_NATION = 0.30
 #: 여는 카메라 — **먼저 위에서 전국 지도, 그 다음 눕히면서 코리도 옆면.**
 #: 처음부터 기울여 두면 "여기가 어디인가" 를 말하기 전에 그래프가 되어 버린다.
 #: 세 숫자는 발표에서 한 호흡에 말할 수 있는 길이로 맞췄다 (합 3.5초)
-INTRO_HOLD_MS = 900      # 전국 지도를 그대로 들고 있는 시간
+INTRO_HOLD_MS = 1400     # 전국 지도를 그대로 들고 있는 시간
 INTRO_MS = 2600          # 돌면서 눕고 다가가는 시간
 
 #: 기울기만 이만큼 늦게 시작한다 — **다가가는 동안 지도를 더 오래 평평하게 들고
@@ -578,6 +585,9 @@ def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
         "yStops": [list(s) for s in Y_STOPS],
         "frameMs": FRAME_MS,
         "slowMult": SLOW_MULT,
+        # 어느 판을 보고 있는지 한눈에 — 옛 파일을 열어 놓고 "그대로인데" 가 되면
+        # 서로 다른 것을 보며 이야기하게 된다 (2026-12-01)
+        "builtAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "introHoldMs": INTRO_HOLD_MS,
         "introMs": INTRO_MS,
         "introTiltLag": INTRO_TILT_LAG,
@@ -679,6 +689,7 @@ HTML = r"""<!doctype html>
     <span><span class="k" style="background:rgb(74,84,104)"></span>10 · 30 · 60 · 90분 눈금</span>
     <span id="capNote"></span>
     <span class="spacer"></span>
+    <span id="built"></span>
     <span>⚠ y축은 <b>구간마다 기울기가 다르다</b> — 축의 <span id="slope"></span> ·
       <b>높이의 비는 시간의 비가 아니다</b></span>
   </div>
@@ -937,6 +948,22 @@ function cancelIntro(){
   if(intro){ cancelAnimationFrame(intro); intro = null; }
 }
 
+/* ⚠ 여는 카메라는 **세 칸이 처음 그려진 뒤에** 건다. 스크립트가 실행되는 순간부터
+   세면 WebGL 을 올리고 글자판을 굽는 동안 시계만 돌아서, 사람이 처음 보는 화면이
+   이미 누워 있다 — 여기서 재도 스크립트 97ms · 첫 픽셀 416ms 로 0.32초를 먼저
+   까먹었고, 느린 기기에서는 지도 구간이 통째로 사라진다
+   (2026-12-01 "처음에 지도가 안보여") */
+let drawn = 0, onFirstDraw = null;
+
+function drewOnce(id){
+  if(!decks[id] || decks[id].drew) return;
+  decks[id].drew = 1;
+  if(++drawn < D.stages.length || !onFirstDraw) return;
+  const f = onFirstDraw;
+  onFirstDraw = null;
+  requestAnimationFrame(() => requestAnimationFrame(f));   /* 한 장 더 넘기고 */
+}
+
 function flyIntro(){
   cancelIntro();
   const el = document.querySelector('.gl');
@@ -958,6 +985,7 @@ function buildPanels(){
   /* ⚠ 먼저 **옛 deck 을 닫는다.** 안 닫고 innerHTML 을 비우면 캔버스만 사라지고
      인스턴스는 살아서, 창 크기가 바뀔 때마다 <body> 밑에 캔버스가 쌓인다 */
   cancelIntro();          /* 아니면 없어진 deck 에 시야를 밀어 넣는다 */
+  drawn = 0;
   for(const k in decks){ try{ decks[k].deck.finalize(); }catch(e){} delete decks[k]; }
 
   const host = document.getElementById('panels');
@@ -986,6 +1014,7 @@ function buildPanels(){
       onViewStateChange: ({viewState}) => {
         cancelIntro(); sync(s.id, viewState); return viewState;
       },
+      onAfterRender: () => drewOnce(s.id),
     }), tip};
   });
 }
@@ -1074,9 +1103,10 @@ function play(){
   timer = setTimeout(tick, dwell(frame));
 }
 
+document.getElementById('built').textContent = '만든 때 ' + D.builtAt;
 buildPanels();
 render();
-flyIntro();                     /* 처음 열면 **지도부터** 보인다 */
+onFirstDraw = flyIntro;         /* 처음 열면 **지도부터** — 다 그려진 뒤에 건다 */
 document.getElementById('bIntro').onclick = () => flyIntro();
 document.getElementById('bPlay').onclick = () => running ? stop() : play();
 document.getElementById('bWhole').onclick = () => { stop(); frame = -1; render(); };
@@ -1133,6 +1163,9 @@ def main() -> int:
     print(f"  보는 각 — 서울 {args.seoul_clock:g}시 · 부산 "
           f"{(args.seoul_clock + 6) % 12:g}시 · pitch {args.pitch:g}°"
           f"   (bearing 은 브라우저가 창 크기에 맞춰 푼다)")
+    print(f"  여는 카메라 — 전국 지도 {INTRO_HOLD_MS / 1000:g}초 → "
+          f"{INTRO_MS / 1000:g}초에 걸쳐 눕는다 "
+          f"(**첫 픽셀이 그려진 뒤에** 시작한다)   만든 때 {data['builtAt']}")
     slopes = [(y1 - y0) / (x1 - x0) for (x0, y0), (x1, y1) in zip(Y_STOPS, Y_STOPS[1:], strict=False)]
     print("  y축 꺾은선 — 구간 기울기 "
           + " · ".join(f"{s:.2f}" for s in slopes)
