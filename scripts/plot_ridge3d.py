@@ -100,11 +100,19 @@
     0.0 ~ 1.4초   pitch 0 · bearing 0 · 전국 bbox      지도를 읽는다
     1.4 ~ 4.0초   pitch 0→60 · 코리도 bbox            눕으면서 다가간다
 
-⚠ **시계는 첫 픽셀에서 시작한다.** 스크립트가 실행되는 순간부터 세면 WebGL 을
-올리고 글자판을 굽는 동안 시계만 돌아서, 사람이 처음 보는 화면이 이미 누워 있다.
-처음 낸 판이 그랬다 — 스크립트 97ms · 첫 픽셀 416ms 로 **0.32초를 먼저 까먹었고**,
-느린 기기에서는 지도 구간이 통째로 사라진다. 세 칸의 `onAfterRender` 가 한 번씩
-들어온 뒤에야 건다 (고치고 재니 시작 399ms · 첫 픽셀 400ms).
+⚠ **처음 그리는 한 장이 곧 첫 화면이다.** `initialViewState` 에 마지막 자리를 주면
+브라우저가 옆면을 한 장 그린 뒤에야 지도로 밀게 되고, 그 한 장이 사람이 보는 첫
+화면이 된다 — 여는 카메라가 **있는 척만 한다.** 처음 낸 두 판이 그랬다. 처음 열 때는
+`initialViewState` 자체를 전국 지도로 준다 (`opening`). 재니 세 칸의 첫 그림이 모두
+pitch 0 이고 (206·291·371ms) 첫 픽셀이 388ms 다 — **지도가 먼저 있고 그 다음 픽셀이다.**
+
+⚠ **시계도 첫 픽셀에서 시작한다.** 스크립트가 실행되는 순간부터 세면 WebGL 을
+올리고 글자판을 굽는 동안 시계만 돈다 — 스크립트 97ms · 첫 픽셀 416ms 로 0.32초를
+먼저 까먹었다. 세 칸의 `onAfterRender` 가 한 번씩 들어온 뒤에야 건다 (고치고 재니
+시작 399ms · 첫 픽셀 400ms).
+
+창 크기가 바뀌어 다시 만들 때는 **지도로 안 돌아간다** — 보던 옆면에서 다시 시작한다.
+그때 지도로 되돌리면 사람이 하던 것을 뺏는다.
 
 ★ **돌 것이 거의 없다.** 서울 10시로 푼 bearing 이 칸 비율을 520×760 에서 300×600
 까지 바꿔 가며 재도 **2.75° ~ 2.9°** 다 — 코리도가 이미 북서~남동으로 누워 있어서
@@ -276,6 +284,10 @@ WIDEN_TO_NATION = 0.30
 #: 세 숫자는 발표에서 한 호흡에 말할 수 있는 길이로 맞췄다 (합 3.5초)
 INTRO_HOLD_MS = 1400     # 전국 지도를 그대로 들고 있는 시간
 INTRO_MS = 2600          # 돌면서 눕고 다가가는 시간
+
+#: 여는 틀을 잴 때 **이보다 점이 적은 링은 뺀다.** 울릉(12점)·백령(10점)이 가로를
+#: 6.31° 로 벌려 놓는데 본토+제주는 3.69° 다. 제주가 50점이라 16 이면 제주는 남는다
+OUTLINE_MIN_PTS = 16
 
 #: 기울기만 이만큼 늦게 시작한다 — **다가가는 동안 지도를 더 오래 평평하게 들고
 #: 있는다.** 같이 움직이면 우리나라 모양이 읽히기 전에 납작해진다 (모듈 문서)
@@ -517,10 +529,20 @@ def camera(cl: pd.DataFrame, seoul_clock: float, pitch: float) -> dict:
     담을 범위는 코리도 bbox 에서 전국 bbox 쪽으로 `WIDEN_TO_NATION` 만큼 넓힌다 —
     코리도만 담으면 "여기가 어디인가" 가 안 보이고, 전국을 담으면 등성이가 점이 된다.
 
-    `nation` 은 **여는 카메라가 담을 전국 bbox** 다 (`WIDEN_TO_NATION` 을 안 먹인
-    원본). 그 자리는 pitch 0 · bearing 0 으로 간다 — `plot_map3d.camera()` 가 전국을
-    담을 때 같은 선택을 해 놓았다: 코리도에 맞춘 베어링으로 돌리면 우리나라가
-    기울어져서 오히려 안 읽힌다.
+    `nation` 은 **여는 카메라가 담을 틀**이고, 넓히는 데 쓰는 `wide` 와 **다른
+    상자다.** 둘의 일이 다르기 때문이다:
+
+    - `wide` 는 "코리도에서 얼마나 물러설까" 라는 **양**이다. 섬까지 다 넣은 채로
+      30% 를 먹여 지금의 마지막 자리가 나왔고, 그 자리는 이미 골라 둔 것이다
+    - `nation` 은 "우리나라를 담은 틀" 이다. **틀은 담을 것에 맞아야 한다**
+
+    ⚠ 섬을 다 넣으면 틀이 나라보다 훨씬 넓어진다 — 울릉도(130.92°)와 백령도
+    (124.61°)가 가로를 **6.31°** 로 벌리는데 본토+제주는 **3.69°** 다. 세로/가로가
+    1.06 이 되어 길쭉한 칸에 넣으면 지도가 가운데 조그맣게 뜬다 (2026-12-01
+    "전체 지도를 수직 위에서 내려다보는 그림이 아니야"). 그래서 **점이
+    `OUTLINE_MIN_PTS` 개 미만인 링은 틀 계산에서 뺀다** — 제주(50점)는 남고 울릉
+    (12점)·백령(10점)만 빠져서 세로/가로가 1.81 이 된다. 뺀 섬도 **그려지기는
+    한다**, 틀 밖으로 나갈 뿐이다.
     """
 
     lo = [float(cl["lon"].min()), float(cl["lat"].min())]
@@ -532,7 +554,13 @@ def camera(cl: pd.DataFrame, seoul_clock: float, pitch: float) -> dict:
         ys = [y for r in rings for _, y in r]
         wide = ([min(lo[0], min(xs)), min(lo[1], min(ys))],
                 [max(hi[0], max(xs)), max(hi[1], max(ys))])
-        nation = [list(wide[0]), list(wide[1])]
+
+        body = [r for r in rings if len(r) >= OUTLINE_MIN_PTS] or rings
+        bx = [x for r in body for x, _ in r]
+        by = [y for r in body for _, y in r]
+        nation = [[min(lo[0], min(bx)), min(lo[1], min(by))],
+                  [max(hi[0], max(bx)), max(hi[1], max(by))]]
+
         lo = [a + (b - a) * WIDEN_TO_NATION for a, b in zip(lo, wide[0], strict=True)]
         hi = [a + (b - a) * WIDEN_TO_NATION for a, b in zip(hi, wide[1], strict=True)]
 
@@ -799,9 +827,12 @@ function finalView(el){
 }
 
 /* 카메라가 **여는 자리** — 위에서 북쪽을 위로 둔 전국 지도. 여기서는 벽이 바닥
-   넓이밖에 없어 안 보인다. 눕는 동안 등지느러미가 솟아오르는 게 그래서 공짜다 */
+   넓이밖에 없어 안 보인다. 눕는 동안 등지느러미가 솟아오르는 게 그래서 공짜다.
+   테두리는 **칸 크기에 비례해서** 비운다 — 칸이 셋이라 좁은 창에서는 26px 이
+   폭의 1/4 를 먹어 지도가 더 작아졌다 */
 function nationView(el){
-  const f = fit(el, D.camera.nation, 26);
+  const w = el.clientWidth || 600, h = el.clientHeight || 600;
+  const f = fit(el, D.camera.nation, Math.max(8, Math.round(Math.min(w, h) * 0.05)));
   return {longitude:f.longitude, latitude:f.latitude, zoom:f.zoom,
           pitch:0, bearing:0};
 }
@@ -955,6 +986,10 @@ function cancelIntro(){
    (2026-12-01 "처음에 지도가 안보여") */
 let drawn = 0, onFirstDraw = null;
 
+/* 칸을 만들 때 **어느 자리에서 시작하나.** 처음 열 때만 지도고, 창 크기가 바뀌어
+   다시 만들 때는 보던 옆면이다 (그때 지도로 돌아가면 사람이 하던 것을 뺏는다) */
+let opening = true;
+
 function drewOnce(id){
   if(!decks[id] || decks[id].drew) return;
   decks[id].drew = 1;
@@ -1007,7 +1042,11 @@ function buildPanels(){
       /* `parent`/`container` 둘 다 준다 — 판올림마다 이름이 달랐다. 이걸 안 주면
          deck 이 <body> 에 전체 화면 캔버스를 붙여 UI 를 덮는다 */
       parent: host2, container: host2,
-      initialViewState:finalView(host2), controller:true,
+      /* ⚠ **처음 그리는 한 장이 곧 첫 화면이다.** 여기에 마지막 자리를 주면
+         브라우저가 옆면을 한 장 그린 뒤에야 내가 지도로 밀게 되고, 느린 기기에서는
+         그 한 장이 사람이 보는 첫 화면이 된다 — 여는 카메라가 있는 척만 하는 셈이다
+         (2026-12-01 "여전히 첫 화면이 ... 그림이 아니야") */
+      initialViewState: (opening ? nationView : finalView)(host2), controller:true,
       parameters:{clearColor:[0.075,0.086,0.11,1]},
       layers: layers(s.id, tip),
       /* 손을 대면 여는 카메라를 **놓아 준다** — 안 그러면 사람과 싸운다 */
@@ -1017,6 +1056,7 @@ function buildPanels(){
       onAfterRender: () => drewOnce(s.id),
     }), tip};
   });
+  opening = false;        /* 지도에서 여는 것은 **처음 한 번뿐이다** */
 }
 
 function render(){
