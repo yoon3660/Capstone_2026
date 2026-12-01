@@ -81,13 +81,44 @@
 투영된다. 코리도를 11시(수직에서 30°)에 두면 높이축과 코리도축이 겹쳐 단면이 서로
 가린다. 9시(수평)에 가까울수록 면적그래프로 읽힌다. 같은 칸에서 잰 값:
 
-    목표    pitch 62  코리도 길이   축 높이
+    목표    pitch 60  코리도 길이   축 높이
     9.5시              584 px      237 px   가장 잘 읽힌다
     10시               483 px      249 px   ← 대각선을 살리면서 읽힌다
     11시               352 px      256 px   코리도가 40% 짧아지고 한 덩어리로 뭉친다
 
 `bearing` 은 **브라우저가 수치로 푼다** — pitch 가 있으면 해석식이 안 맞는다
 (bearing 353.7°·pitch 54° 로 11시를 노렸더니 실제로는 10.5시에 놓였다).
+
+## 여는 카메라 — **지도부터 보이고 그 다음 눕는다**
+
+처음부터 기울여 두면 "여기가 어디인가" 를 말하기 전에 그래프가 되어 버린다. 그래서
+열면 **위에서 북쪽을 위로 둔 전국 지도**를 0.9초 들고 있다가, 2.6초에 걸쳐 눕으면서
+코리도로 다가간다. 전국을 담을 때 pitch 0 · bearing 0 을 쓰는 건
+`plot_map3d.camera()` 의 선택을 그대로 따른 것이다 — 코리도에 맞춘 베어링으로
+돌리면 우리나라가 기울어져서 오히려 안 읽힌다.
+
+    0.0 ~ 0.9초   pitch 0 · bearing 0 · 전국 bbox      지도를 읽는다
+    0.9 ~ 3.5초   pitch 0→60 · 코리도 bbox            눕으면서 다가간다
+
+★ **돌 것이 거의 없다.** 서울 10시로 푼 bearing 이 칸 비율을 520×760 에서 300×600
+까지 바꿔 가며 재도 **2.75° ~ 2.9°** 다 — 코리도가 이미 북서~남동으로 누워 있어서
+북쪽을 위로 둔 자리가 곧 마지막 자리의 방향이다. 그래서 이 움직임은 **눕기와
+다가가기뿐**이고, 여는 지도가 비뚤어 보이지 않는다.
+
+⚠ 이걸 넣다가 `PITCH_DEG` 가 **62 였는데 화면은 60 이었던 것**을 찾았다. deck 의
+`MapController` 가 60 에서 자르는데, `setProps` 로 직접 밀면 안 잘린다 — 그래서
+여는 카메라가 끝난 직후만 62 고, 한 번 끌거나 창을 바꾸면 60 으로 돌아갔다.
+60 으로 적어 **경로마다 다르던 2°** 를 없앴다 (위 표의 측정값은 그대로다 —
+그때도 화면은 60 이었다).
+
+**기울기만 18% 늦게 시작한다** (`INTRO_TILT_LAG`) — 다가가는 동안 지도를 더 오래
+평평하게 들고 있으려는 것이다. 중간쯤(t=0.6) 에서 중심·줌은 65% 왔는데 기울기는
+33° (53%) 다. 등지느러미가 솟아오르는 건 공짜로 따라온다: 위에서 보면 벽은 바닥
+넓이밖에 없어 **안 보인다**.
+
+deck 의 `transitionDuration` 을 안 쓴다. 그건 한 자리로 가는 보간이라 **기울기만
+늦추지 못하고**, 세 칸을 같은 프레임에 맞춰 밀어 줄 수도 없다. 끌거나 굴리면 여는
+카메라가 **그 자리에서 손을 뗀다** — 안 그러면 사람과 싸운다. `↑ 지도부터` 로 다시 본다.
 
 ## 교통량 벽은 **다른 축**이다
 
@@ -222,13 +253,26 @@ SLOW_MAX_FRAMES = 8       # 구간이 이보다 길면 재생이 기어간다 (8
 #: 10 으로 둔다 — 대각선은 살리면서 단면도 읽힌다 (모듈 문서의 맞바꿈 표)
 SEOUL_CLOCK = 10.0
 
-#: 카메라 기울기(°). 올릴수록 벽이 높게 서고 코리도는 짧아진다
-PITCH_DEG = 62.0
+#: 카메라 기울기(°). 올릴수록 벽이 높게 서고 코리도는 짧아진다.
+#: ⚠ **60 이 천장이다** — deck 의 `MapController` 가 거기서 자른다. 62 로 적어 두면
+#: `setProps` 로 밀어 넣을 때만 62 고, 한 번 끌거나 창을 바꾸면 60 으로 돌아가
+#: **같은 그림이 경로에 따라 2° 씩 달랐다.** 화면에 있는 값을 적는다 (2026-12-01)
+PITCH_DEG = 60.0
 
 #: 담을 범위를 코리도 bbox 에서 전국 bbox 쪽으로 이만큼 넓힌다. 0 이면 코리도만,
 #: 1 이면 전국. 0.55 는 우리나라가 다 보이지만 등성이가 작아졌다 — 0.3 이 중간이다
 #: (2026-11-28 "조금더 멀리에서, 우리나라 지도가 잘 보이게")
 WIDEN_TO_NATION = 0.30
+
+#: 여는 카메라 — **먼저 위에서 전국 지도, 그 다음 눕히면서 코리도 옆면.**
+#: 처음부터 기울여 두면 "여기가 어디인가" 를 말하기 전에 그래프가 되어 버린다.
+#: 세 숫자는 발표에서 한 호흡에 말할 수 있는 길이로 맞췄다 (합 3.5초)
+INTRO_HOLD_MS = 900      # 전국 지도를 그대로 들고 있는 시간
+INTRO_MS = 2600          # 돌면서 눕고 다가가는 시간
+
+#: 기울기만 이만큼 늦게 시작한다 — **다가가는 동안 지도를 더 오래 평평하게 들고
+#: 있는다.** 같이 움직이면 우리나라 모양이 읽히기 전에 납작해진다 (모듈 문서)
+INTRO_TILT_LAG = 0.18
 
 
 def charge_events(case: dict, stage: str, seed: int, runs_dir: Path) -> pd.DataFrame | None:
@@ -465,20 +509,28 @@ def camera(cl: pd.DataFrame, seoul_clock: float, pitch: float) -> dict:
 
     담을 범위는 코리도 bbox 에서 전국 bbox 쪽으로 `WIDEN_TO_NATION` 만큼 넓힌다 —
     코리도만 담으면 "여기가 어디인가" 가 안 보이고, 전국을 담으면 등성이가 점이 된다.
+
+    `nation` 은 **여는 카메라가 담을 전국 bbox** 다 (`WIDEN_TO_NATION` 을 안 먹인
+    원본). 그 자리는 pitch 0 · bearing 0 으로 간다 — `plot_map3d.camera()` 가 전국을
+    담을 때 같은 선택을 해 놓았다: 코리도에 맞춘 베어링으로 돌리면 우리나라가
+    기울어져서 오히려 안 읽힌다.
     """
 
     lo = [float(cl["lon"].min()), float(cl["lat"].min())]
     hi = [float(cl["lon"].max()), float(cl["lat"].max())]
+    nation = [list(lo), list(hi)]
     rings = korea_outline()
     if rings:
         xs = [x for r in rings for x, _ in r]
         ys = [y for r in rings for _, y in r]
         wide = ([min(lo[0], min(xs)), min(lo[1], min(ys))],
                 [max(hi[0], max(xs)), max(hi[1], max(ys))])
+        nation = [list(wide[0]), list(wide[1])]
         lo = [a + (b - a) * WIDEN_TO_NATION for a, b in zip(lo, wide[0], strict=True)]
         hi = [a + (b - a) * WIDEN_TO_NATION for a, b in zip(hi, wide[1], strict=True)]
 
-    return {"seoulClock": seoul_clock, "pitch": pitch, "bounds": [lo, hi]}
+    return {"seoulClock": seoul_clock, "pitch": pitch,
+            "bounds": [lo, hi], "nation": nation}
 
 
 def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
@@ -526,6 +578,9 @@ def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
         "yStops": [list(s) for s in Y_STOPS],
         "frameMs": FRAME_MS,
         "slowMult": SLOW_MULT,
+        "introHoldMs": INTRO_HOLD_MS,
+        "introMs": INTRO_MS,
+        "introTiltLag": INTRO_TILT_LAG,
         "trafficMaxFrac": TRAFFIC_MAX_FRAC,
         "refMin": list(REF_MIN),
         "capMin": PATIENCE_CAP_MIN,
@@ -610,6 +665,8 @@ HTML = r"""<!doctype html>
     </div>
     <button class="btn" id="bHalf" aria-pressed="false">느리게</button>
     <button class="btn" id="bWhole" aria-pressed="true">하루 전체</button>
+    <button class="btn" id="bIntro"
+      title="위에서 전국 지도를 보이고, 카메라를 눕히면서 옆면으로 내려앉는다">↑ 지도부터</button>
   </div>
   <div id="notes">
     <span id="slowNote"></span>
@@ -710,18 +767,32 @@ function solveBearing(base, target, w, h){
   return best.b;
 }
 
-function initView(el){
-  const c = D.camera, b = c.bounds;
+function fit(el, b, pad){
   const w = el.clientWidth || 600, h = el.clientHeight || 600;
-  let f = {longitude:(b[0][0]+b[1][0])/2, latitude:(b[0][1]+b[1][1])/2, zoom:6};
   try{
-    /* 위를 넉넉히 비운다 — 기울여 보면 벽이 **위로 자라** 윗공간을 먹는다 */
-    f = new WebMercatorViewport({width:w, height:h})
-          .fitBounds(b, {padding:{top:92, bottom:18, left:34, right:34}});
-  }catch(e){}
+    return new WebMercatorViewport({width:w, height:h}).fitBounds(b, {padding:pad});
+  }catch(e){
+    return {longitude:(b[0][0]+b[1][0])/2, latitude:(b[0][1]+b[1][1])/2, zoom:6};
+  }
+}
+
+/* 카메라가 **마지막에 앉는 자리** — 코리도 옆면 */
+function finalView(el){
+  const c = D.camera;
+  const w = el.clientWidth || 600, h = el.clientHeight || 600;
+  /* 위를 넉넉히 비운다 — 기울여 보면 벽이 **위로 자라** 윗공간을 먹는다 */
+  const f = fit(el, c.bounds, {top:92, bottom:18, left:34, right:34});
   const base = {longitude:f.longitude, latitude:f.latitude, zoom:f.zoom - 0.18,
                 pitch:c.pitch, bearing:0};
   return {...base, bearing: solveBearing(base, c.seoulClock, w, h)};
+}
+
+/* 카메라가 **여는 자리** — 위에서 북쪽을 위로 둔 전국 지도. 여기서는 벽이 바닥
+   넓이밖에 없어 안 보인다. 눕는 동안 등지느러미가 솟아오르는 게 그래서 공짜다 */
+function nationView(el){
+  const f = fit(el, D.camera.nation, 26);
+  return {longitude:f.longitude, latitude:f.latitude, zoom:f.zoom,
+          pitch:0, bearing:0};
 }
 
 /* 벽 한 장. 수직 폴리곤은 바닥 넓이가 0 이라 deck.gl 이 삼각형으로 못 쪼갠다 —
@@ -841,9 +912,52 @@ function sync(from, vs){
   for(const k in decks) if(k !== from) decks[k].deck.setProps({viewState:vs});
 }
 
+/* ── 여는 카메라 ─────────────────────────────────────────────────────────
+   **지도부터 보이고 그 다음 눕는다.** 처음부터 기울여 두면 "여기가 어디인가" 를
+   말하기 전에 그래프가 되어 버린다 (2026-12-01).
+   deck 의 `transitionDuration` 을 안 쓴다 — 그건 한 자리로 가는 보간이라 기울기만
+   늦추지 못하고, 세 칸을 한 프레임에 맞춰 밀어 줄 수도 없다.                      */
+
+/* 가다 서다 없이 들고 놓는다 (cubic in-out) */
+const ease = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+
+/* 두 자리 사이. bearing 은 **짧은 쪽으로** 돈다 (0° → 340° 는 20° 만 돌면 된다 —
+   여기서는 어차피 3° 안쪽이지만 창 비율에 걸리므로 식으로 둔다).
+   `tp` 가 기울기 몫이라 따로 받는다 — 기울기만 늦게 시작하기 때문이다 */
+function between(a, b, t, tp){
+  const d = ((b.bearing - a.bearing + 540) % 360) - 180;
+  const m = (k, u) => a[k] + (b[k] - a[k]) * u;
+  return {longitude:m('longitude', t), latitude:m('latitude', t), zoom:m('zoom', t),
+          bearing:a.bearing + d * t, pitch:m('pitch', tp)};
+}
+
+let intro = null;
+
+function cancelIntro(){
+  if(intro){ cancelAnimationFrame(intro); intro = null; }
+}
+
+function flyIntro(){
+  cancelIntro();
+  const el = document.querySelector('.gl');
+  if(!el) return;
+  const a = nationView(el), b = finalView(el), t0 = performance.now();
+  const g = D.introTiltLag;
+  sync(null, a);
+  const step = now => {
+    const e = now - t0 - D.introHoldMs;
+    if(e <= 0){ intro = requestAnimationFrame(step); return; }   /* 아직 들고 있다 */
+    const t = Math.min(1, e / D.introMs);
+    sync(null, between(a, b, ease(t), ease(Math.max(0, t - g) / (1 - g))));
+    intro = t < 1 ? requestAnimationFrame(step) : null;
+  };
+  intro = requestAnimationFrame(step);
+}
+
 function buildPanels(){
   /* ⚠ 먼저 **옛 deck 을 닫는다.** 안 닫고 innerHTML 을 비우면 캔버스만 사라지고
      인스턴스는 살아서, 창 크기가 바뀔 때마다 <body> 밑에 캔버스가 쌓인다 */
+  cancelIntro();          /* 아니면 없어진 deck 에 시야를 밀어 넣는다 */
   for(const k in decks){ try{ decks[k].deck.finalize(); }catch(e){} delete decks[k]; }
 
   const host = document.getElementById('panels');
@@ -865,10 +979,13 @@ function buildPanels(){
       /* `parent`/`container` 둘 다 준다 — 판올림마다 이름이 달랐다. 이걸 안 주면
          deck 이 <body> 에 전체 화면 캔버스를 붙여 UI 를 덮는다 */
       parent: host2, container: host2,
-      initialViewState:initView(host2), controller:true,
+      initialViewState:finalView(host2), controller:true,
       parameters:{clearColor:[0.075,0.086,0.11,1]},
       layers: layers(s.id, tip),
-      onViewStateChange: ({viewState}) => { sync(s.id, viewState); return viewState; },
+      /* 손을 대면 여는 카메라를 **놓아 준다** — 안 그러면 사람과 싸운다 */
+      onViewStateChange: ({viewState}) => {
+        cancelIntro(); sync(s.id, viewState); return viewState;
+      },
     }), tip};
   });
 }
@@ -959,6 +1076,8 @@ function play(){
 
 buildPanels();
 render();
+flyIntro();                     /* 처음 열면 **지도부터** 보인다 */
+document.getElementById('bIntro').onclick = () => flyIntro();
 document.getElementById('bPlay').onclick = () => running ? stop() : play();
 document.getElementById('bWhole').onclick = () => { stop(); frame = -1; render(); };
 document.getElementById('bHalf').onclick = () => { halfSpeed = !halfSpeed; render(); };
