@@ -121,8 +121,35 @@ pitch 0 이고 (206·291·371ms) 첫 픽셀이 388ms 다 — **지도가 먼저 
 먼저 까먹었다. 세 칸의 `onAfterRender` 가 한 번씩 들어온 뒤에야 건다 (고치고 재니
 시작 399ms · 첫 픽셀 400ms).
 
-창 크기가 바뀌어 다시 만들 때는 **지도로 안 돌아간다** — 보던 옆면에서 다시 시작한다.
-그때 지도로 되돌리면 사람이 하던 것을 뺏는다.
+★★ **창이 한 번 바뀌는 것만으로 여는 카메라가 통째로 죽었다** (2026-12-02 "그냥
+고정된 각도에서 시작해서 끝나"). 로그를 심어 재니 길이 두 개였고, **둘 다 로드 직후
+딱 한 번의 `resize` 로 열린다** — 창을 최대화하거나, 글꼴이 앉으면서 세로줄이
+생기거나, 숨어 있던 탭이 보이게 되는 것으로 충분하다:
+
+    428ms  flyIntro                     여는 카메라 걸림
+    556ms  resize                       창이 한 번 바뀌었다
+    559ms  onViewStateChange pitch=0  → cancelIntro (**살아 있던 것을 죽였다**)
+    808ms  buildPanels opening=false  → initialViewState 가 마지막 자리
+    862ms  onViewStateChange pitch=60   **기울어지는 중간 프레임 0장**
+
+① `onViewStateChange` 는 사람이 끌 때만 들어오는 게 아니다. **deck 이 캔버스 크기를
+   다시 잴 때도** 들어온다. 거기서 바로 놓아 주었으니 사람이 손도 대지 않았는데
+   놓아 버렸다. 이제 `interactionState` 의 `isDragging·isPanning·isZooming·isRotating`
+   중 하나가 켜져 있을 때만 놓아 준다. 여는 카메라가 밀고 있는 중이면 그 시야는
+   **버린다** — 안 그러면 pitch 0 짜리 묵은 시야가 다른 칸으로 번진다
+② `buildPanels` 가 끝에서 `opening = false` 로 내렸다. **다시 만드는 길도 같은
+   함수를 지난다**는 걸 못 봤다. `opening` 은 이제 **끝까지 내려앉았을 때**(`flyIntro`
+   의 마지막 프레임)와 **사람이 손을 댔을 때**(`releaseIntro`)만 내린다. 아직 못
+   보여 줬으면 다시 만들 때 **다시 건다** — 창을 바꿔도 지도부터 다시 시작한다
+
+  ⚠ 그래서 **"창을 바꾸면 보던 옆면에서 다시 시작한다" 는 여는 카메라가 끝난
+    뒤부터다.** 끝나기 전의 resize 는 여는 카메라를 처음부터 다시 돌린다 (못 본
+    사람에게 보여 주는 쪽이 먼저다). 끝난 뒤에 되돌리면 사람이 하던 것을 뺏는다.
+
+  ★ 재현하는 법 — 열고 **0.5초쯤에 창 크기를 한 번 바꾼다.** 고치기 전에는 기울기가
+    0 → 60 으로 **한 프레임에 튀고**(중간 프레임 0장), 고친 뒤에는 중간 프레임이
+    380장 넘게 나온다. 눈으로 보면 "전환이 아예 없다" 와 똑같이 보이므로 **프레임
+    수로 재야 한다.**
 
 ★ **처음엔 돌 것이 없어서 카메라가 안 움직여 보였다.** 서울 10시로 풀면 bearing 이
 4.6° 라, 여는 카메라가 "지도가 그 자리에서 눕기만" 했다 (2026-12-01 "카메라가 왼쪽
@@ -1010,9 +1037,17 @@ function cancelIntro(){
    (2026-12-01 "처음에 지도가 안보여") */
 let drawn = 0, onFirstDraw = null;
 
-/* 칸을 만들 때 **어느 자리에서 시작하나.** 처음 열 때만 지도고, 창 크기가 바뀌어
-   다시 만들 때는 보던 옆면이다 (그때 지도로 돌아가면 사람이 하던 것을 뺏는다) */
+/* **여는 카메라를 아직 보여 주지 못했다.** 끝까지 내려앉았거나 사람이 손을 댔을 때만
+   내린다 — ⚠ **창 크기가 바뀌었다고 내리면 안 된다.** 내렸더니 로드 직후의 resize
+   한 번에 여는 카메라가 통째로 날아갔다 (2026-12-02, 모듈 문서 "한 번에 죽는다") */
 let opening = true;
+
+/* 사람이 손을 댔다 — **놓아 주고 다시 걸지 않는다** */
+function releaseIntro(){
+  cancelIntro();
+  onFirstDraw = null;
+  opening = false;
+}
 
 function drewOnce(id){
   if(!decks[id] || decks[id].drew) return;
@@ -1035,7 +1070,9 @@ function flyIntro(){
     if(e <= 0){ intro = requestAnimationFrame(step); return; }   /* 아직 들고 있다 */
     const t = Math.min(1, e / D.introMs);
     sync(null, between(a, b, ease(t), ease(Math.max(0, t - g) / (1 - g))));
-    intro = t < 1 ? requestAnimationFrame(step) : null;
+    if(t < 1){ intro = requestAnimationFrame(step); return; }
+    intro = null;
+    opening = false;        /* **끝까지 내려앉은 뒤에** 내린다 */
   };
   intro = requestAnimationFrame(step);
 }
@@ -1073,14 +1110,24 @@ function buildPanels(){
       initialViewState: (opening ? nationView : finalView)(host2), controller:true,
       parameters:{clearColor:[0.075,0.086,0.11,1]},
       layers: layers(s.id, tip),
-      /* 손을 대면 여는 카메라를 **놓아 준다** — 안 그러면 사람과 싸운다 */
-      onViewStateChange: ({viewState}) => {
-        cancelIntro(); sync(s.id, viewState); return viewState;
+      /* 손을 대면 여는 카메라를 **놓아 준다** — 안 그러면 사람과 싸운다.
+         ⚠ **사람이 댄 것만** 센다. 여기는 deck 이 캔버스 크기를 다시 잴 때도
+         들어오는데, 그걸 손댄 것으로 보고 놓아 주었더니 창이 한 번 바뀌는 것만으로
+         여는 카메라가 죽었다 (2026-12-02, 모듈 문서 "한 번에 죽는다") */
+      onViewStateChange: ({viewState, interactionState}) => {
+        const g = interactionState || {};
+        if(g.isDragging || g.isPanning || g.isZooming || g.isRotating) releaseIntro();
+        else if(intro) return viewState;    /* 여는 카메라가 밀고 있다 — 비키지 않는다 */
+        sync(s.id, viewState);
+        return viewState;
       },
       onAfterRender: () => drewOnce(s.id),
     }), tip};
   });
-  opening = false;        /* 지도에서 여는 것은 **처음 한 번뿐이다** */
+  /* ⚠ 여기서 `opening` 을 내리면 안 된다 — 창 크기가 바뀌어 다시 만들 때도 지나간다.
+     **아직 못 보여 줬으면 다시 건다**: 로드 직후 창이 한 번 바뀌는 것만으로 여는
+     카메라가 사라지던 길이 이거였다 (2026-12-02) */
+  if(opening) onFirstDraw = flyIntro;
 }
 
 function render(){
@@ -1168,9 +1215,8 @@ function play(){
 }
 
 document.getElementById('built').textContent = '만든 때 ' + D.builtAt;
-buildPanels();
+buildPanels();                  /* 처음 열면 **지도부터** — `buildPanels` 가 건다 */
 render();
-onFirstDraw = flyIntro;         /* 처음 열면 **지도부터** — 다 그려진 뒤에 건다 */
 document.getElementById('bIntro').onclick = () => flyIntro();
 document.getElementById('bPlay').onclick = () => running ? stop() : play();
 document.getElementById('bWhole').onclick = () => { stop(); frame = -1; render(); };
