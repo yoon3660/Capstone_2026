@@ -148,7 +148,7 @@ pitch 0 이고 (206·291·371ms) 첫 픽셀이 388ms 다 — **지도가 먼저 
 
   ★ 재현하는 법 — 열고 **0.5초쯤에 창 크기를 한 번 바꾼다.** 고치기 전에는 기울기가
     0 → 60 으로 **한 프레임에 튀고**(중간 프레임 0장), 고친 뒤에는 중간 프레임이
-    380장 넘게 나온다. 눈으로 보면 "전환이 아예 없다" 와 똑같이 보이므로 **프레임
+    200장 넘게 나온다. 눈으로 보면 "전환이 아예 없다" 와 똑같이 보이므로 **프레임
     수로 재야 한다.**
 
 ★ **처음엔 돌 것이 없어서 카메라가 안 움직여 보였다.** 서울 10시로 풀면 bearing 이
@@ -180,12 +180,18 @@ deck 의 `transitionDuration` 을 안 쓴다. 그건 한 자리로 가는 보간
 늦추지 못하고**, 세 칸을 같은 프레임에 맞춰 밀어 줄 수도 없다. 끌거나 굴리면 여는
 카메라가 **그 자리에서 손을 뗀다** — 안 그러면 사람과 싸운다. `↑ 지도부터` 로 다시 본다.
 
-## 교통량 벽은 **다른 축**이다
+## 교통량 벽은 **뺐다** (2026-12-02)
 
-코리도 통과 교통량을 **나란히 선 또 하나의 면**으로 둔다. 재생하면 시간대별 교통량에
-따라 같이 숨을 쉰다. 대기시간과 단위가 다르므로 축을 공유하지 않는다 — 최대 높이를
-등성이 축의 34%로 눌러 두고 반대편에 세웠다. 모양만 보는 맥락이지 값을 읽는 그림이
-아니다. 정지 화면(하루 전체)에서는 **가장 붐비는 시각**의 높이로 세운다.
+통과 교통량을 반대편에 나란히 선 또 하나의 면으로 두었었다. 뺀 이유는 **읽히지
+않는데 자리를 먹기 때문**이다: 대기시간과 단위가 달라 축을 공유할 수 없으니 "모양만
+보는 맥락" 이라고 적어 두고 세웠는데, 그러면 보는 사람이 두 면의 높이를 견주지
+않는다고 믿을 근거가 없다. 게다가 이 그림이 답하는 질문은 **"엔진 세 칸이 어떻게
+다른가"** 이고, 교통량은 세 칸에서 **똑같다** — 비교에 쓰이지 않는 면이 화면의
+3분의 1을 가져갔다. 교통량은 `scripts/check_traffic.py` 의 자기 그림에 있다.
+
+함께 지운 것: `TRAFFIC_SEP_M` · `TRAFFIC_MAX_FRAC` · `traffic()` · `shifted_path()`
+(42km 를 평행이동하려고 만든 것이라 교통량 벽 말고 쓰는 데가 없다) · `wall_edges`
+의 `rigid` 인자 · 입력 `through.csv` · `volume.csv`.
 
 ## 설계 규칙 (`plot_map3d.py` 와 같다)
 
@@ -202,7 +208,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -231,8 +236,6 @@ CASES = {
         "run": "chuseok_2026_up_congested__{stage}__p100__s{seed:04d}",
         "corridor": "gyeongbu_up",
         "y_max_min": 80.0,
-        "through": "data/processed/issue146_chuseok/2026-09-25/UP/through.csv",
-        "volume": "data/processed/issue146_chuseok/2026-09-25/UP/volume.csv",
     },
     "seollal": {
         "label": "설 2026 상행",
@@ -241,8 +244,6 @@ CASES = {
         "run": "seollal_2026_up_adoption__{stage}__p100__s{seed:04d}",
         "corridor": "gyeongbu_up",
         "y_max_min": 120.0,
-        "through": "data/processed/through_gyeongbu_up_seollal.csv",
-        "volume": "data/processed/volume_gyeongbu_up_seollal.csv",
     },
 }
 
@@ -276,13 +277,6 @@ WALL_HALF_M = 1_700.0
 
 #: 등성이 벽을 중심선에서 이만큼 옆으로 민다(m). 0 이면 도로선에 겹쳐 밑동이 안 보인다
 RIDGE_SEP_M = 4_000.0
-
-#: 교통량 벽은 **반대쪽에 나란히** 세운다 — 등성이를 가리면 안 된다
-TRAFFIC_SEP_M = -42_000.0
-
-#: 교통량 벽의 최대 높이 = 등성이 축의 이 비율. **축이 다르다는 것을 크기로 말한다**.
-#: 0.20 은 멀리서 보니 너무 납작했다 (2026-11-28)
-TRAFFIC_MAX_FRAC = 0.34
 
 #: 눈금을 놓을 대기시간(분). 높이를 읽을 수 있게 코리도를 따라 가는 실을 깐다.
 #: **간격이 고르지 않은 것이 y축을 휘었다는 표시다**
@@ -503,36 +497,17 @@ def samples() -> np.ndarray:
     return np.linspace(0.0, CORRIDOR_KM, n)
 
 
-def shifted_path(cl: pd.DataFrame, metres: float) -> list[list[float]]:
-    """코리도를 **통째로 평행이동**한 경로.
-
-    `offset_path` 는 점마다 법선 방향으로 민다. 미는 거리가 도로의 곡률반경보다 크면
-    바깥쪽이 **접힌다** — 42km 로 밀었더니 208칸 중 146칸에서 이웃 간격이 2km 가 아니라
-    최대 62km 로 튀었다 (화면에서 구겨진 천처럼 보인다). 평행이동은 모양을 그대로 둔다.
-    """
-
-    lat0, lon0 = float(cl.iloc[0].lat), float(cl.iloc[0].lon)
-    lat1, lon1 = float(cl.iloc[-1].lat), float(cl.iloc[-1].lon)
-    mlat = math.radians((lat0 + lat1) / 2)
-    dx = (lon1 - lon0) * 111_320.0 * math.cos(mlat)
-    dy = (lat1 - lat0) * 110_540.0
-    norm = math.hypot(dx, dy) or 1.0
-    dlon = (-dy / norm) * metres / (111_320.0 * math.cos(mlat))
-    dlat = (dx / norm) * metres / 110_540.0
-    return [[lon + dlon, lat + dlat]
-            for lon, lat in zip(cl["lon"], cl["lat"], strict=True)]
-
-
-def wall_edges(cl: pd.DataFrame, corridor: str, sep_m: float, *, rigid: bool) -> dict:
+def wall_edges(cl: pd.DataFrame, corridor: str, sep_m: float) -> dict:
     """벽의 두 밑변. 수직 폴리곤은 바닥 넓이가 0 이라 **얇은 바닥면**으로 만든다.
 
-    `rigid` 면 평행이동한다 — 멀리 떼어 놓는 벽(교통량)은 법선으로 밀면 접힌다.
-    등성이 벽은 도로 위에 앉아야 하므로 법선으로 민다 (4km 라 안 접힌다).
+    점마다 **법선 방향으로** 민다. 미는 거리가 도로의 곡률반경보다 크면 바깥쪽이
+    접히는데, 등성이 벽은 4km 라 안 접힌다 (42km 로 떼어 놓던 교통량 벽은 208칸 중
+    146칸에서 이웃 간격이 최대 62km 로 튀어 평행이동이 따로 필요했다 — 그 벽을
+    2026-12-02 에 뺐고 평행이동도 같이 지웠다).
     """
 
-    push = shifted_path if rigid else offset_path
-    left = push(cl, sep_m - WALL_HALF_M)
-    right = push(cl, sep_m + WALL_HALF_M)
+    left = offset_path(cl, sep_m - WALL_HALF_M)
+    right = offset_path(cl, sep_m + WALL_HALF_M)
     idx = [nearest(cl, station_to_centerline(float(s), corridor)) for s in samples()]
     return {
         "left": [[round(left[i][0], 5), round(left[i][1], 5)] for i in idx],
@@ -547,30 +522,6 @@ def crest_line(cl: pd.DataFrame, corridor: str) -> list[list[float]]:
     return [[round(mid[i][0], 5), round(mid[i][1], 5)]
             for i in (nearest(cl, station_to_centerline(float(s), corridor))
                       for s in samples())]
-
-
-def traffic(case: dict) -> dict:
-    """통과 교통량 — 자리별 몫(share)과 시각별 세기를 따로 보낸다.
-
-    재생하면 둘을 곱해 벽이 숨을 쉰다. 정지 화면에서는 **가장 붐비는 시각**을 쓴다.
-    """
-
-    through = PROJECT_ROOT / case["through"]
-    volume = PROJECT_ROOT / case["volume"]
-    if not through.is_file() or not volume.is_file():
-        return {"share": [], "byFrame": [], "peakHour": None}
-
-    sh = pd.read_csv(through).sort_values("offset_km")
-    at = np.interp(samples(), sh["offset_km"].to_numpy(dtype=float),
-                   sh["share"].to_numpy(dtype=float), left=0.0, right=0.0)
-    at = at / (at.max() or 1.0)
-
-    vol = pd.read_csv(volume).set_index("hour")["volume_veh"]
-    top = float(vol.max()) or 1.0
-    by_frame = [round(float(vol.get(int(t // 60) % 24, 0.0)) / top, 4)
-                for t in frame_times()]
-    return {"share": [round(float(v), 4) for v in at], "byFrame": by_frame,
-            "peakHour": int(vol.idxmax())}
 
 
 def camera(cl: pd.DataFrame, seoul_clock: float, pitch: float) -> dict:
@@ -642,7 +593,7 @@ def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
         cases[key] = {
             "label": case["label"], "sub": case["sub"],
             "yMaxMin": case["y_max_min"], "seeds": n_seeds,
-            "stages": stages, "traffic": traffic(case),
+            "stages": stages,
             "from": a, "to": b,
             "slow": slow_window(stages, case["y_max_min"], a, b),
         }
@@ -652,8 +603,7 @@ def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
         "road": [[round(x, 5), round(y, 5)]
                  for x, y in zip(cl["lon"], cl["lat"], strict=True)],
         "camera": camera(cl, seoul_clock, pitch),
-        "ridgeWall": wall_edges(cl, corridor, RIDGE_SEP_M, rigid=False),
-        "trafficWall": wall_edges(cl, corridor, TRAFFIC_SEP_M, rigid=True),
+        "ridgeWall": wall_edges(cl, corridor, RIDGE_SEP_M),
         "crest": crest_line(cl, corridor),
         "sampleKm": [round(float(s), 1) for s in samples()],
         "cases": cases,
@@ -669,7 +619,6 @@ def build(runs_dir: Path, db: Path, seoul_clock: float, pitch: float) -> dict:
         "introHoldMs": INTRO_HOLD_MS,
         "introMs": INTRO_MS,
         "introTiltLag": INTRO_TILT_LAG,
-        "trafficMaxFrac": TRAFFIC_MAX_FRAC,
         "refMin": list(REF_MIN),
         "capMin": PATIENCE_CAP_MIN,
         "taperKm": TAPER_KM,
@@ -763,7 +712,6 @@ HTML = r"""<!doctype html>
   </div>
   <div id="foot">
     <span><span class="k" style="background:rgb(226,118,80)"></span>대기시간 — 역별 p95</span>
-    <span><span class="k" style="background:rgb(92,150,130)"></span>통과 교통량 (<b>다른 축</b>, 모양만)</span>
     <span><span class="k" style="background:rgb(74,84,104)"></span>10 · 30 · 60 · 90분 눈금</span>
     <span id="capNote"></span>
     <span class="spacer"></span>
@@ -928,21 +876,12 @@ function layers(stage, tip){
   const crest = D.crest.map((p,i) => [p[0], p[1], heights[i]]);
   const pk = vals.indexOf(Math.max(...vals));
   const capped = rows.filter((r,i) => r.cap >= 0.5 && vals[i] > 0);
-  /* 재생 중에는 그 시각의 교통량, 정지 화면에서는 가장 붐비는 시각 */
-  const tScale = (frame < 0 ? 1 : (C.traffic.byFrame[frame] || 0))
-                 * D.ridgeMaxM * D.trafficMaxFrac;
 
   return [
     ...(D.outline.length ? [new PathLayer({id:'kr', data:D.outline.map(p=>({path:p})),
         getPath:d=>d.path, getColor:[58,65,80,185], widthMinPixels:1, getWidth:1})] : []),
     new PathLayer({id:'road', data:[{path:D.road}], getPath:d=>d.path,
       getColor:[92,102,122,200], widthMinPixels:1.3, getWidth:2}),
-
-    /* 교통량 — 나란히 선 또 하나의 면. 축이 다르다는 것을 크기와 색으로 말한다 */
-    ...(C.traffic.share.length
-        ? [wall('traf_'+stage, D.trafficWall,
-                C.traffic.share.map(v => v * tScale), [92,150,130,165])]
-        : []),
 
     /* 눈금실 — **간격이 고르지 않은 것이 y축을 휘었다는 표시다** */
     ...D.refMin.filter(m => m <= C.yMaxMin).map(m => new PathLayer({
