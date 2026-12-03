@@ -28,6 +28,38 @@
     추석  14:00~16:30  꼭대기 MNL 72.9→72.8 · S4 52.8→35.2   몸통 29.5→17.8 vs 7.8→3.1
     설    10:30~13:00  꼭대기 MNL 117.2→118.8 · S4 63.3→103.9  몸통 32.0→57.7 vs 13.2→19.8
 
+### ★ 칸과 칸 **사이를 잇는다** — 느리게 할수록 더 끊겨 보였다 (2026-12-03)
+
+칸을 `setTimeout` 으로 460ms 마다 툭 갈아끼웠다. 그래서 **느리게 할수록 나빠졌다** —
+칸 수는 그대로인데 한 칸이 길어지니 계단이 더 커지기 때문이다. 얼마나 큰 계단인지
+재 보면:
+
+    한 칸 사이 역 하나가 뛰는 폭 (역 × 칸 × 세 엔진 전부에서 가장 큰 것)
+      추석  22.1분  (MNL · 12번 칸)   축상단 80분의  28%
+      설    32.5분  (MNL · 15번 칸)   축상단 120분의 27%
+
+**축 높이의 4분의 1 이 한 프레임에 꽂혔다.** 평균으로 봐도 칸마다 1.17분(추석) ·
+3.28분(설) 씩 뛴다.
+
+이제 `sub`(이 칸 안에서 어디쯤인가, 0~1)를 두고 `values()` 가 이 칸과 다음 칸을
+그만큼 섞는다. `setTimeout` 대신 **프레임마다 도는 시계**(`requestAnimationFrame`)로
+바꿨고, 칸이 바뀔 때만 글자판까지 고치고(`render`) 그 사이에는 벽만 다시 그린다
+(`paint`). 재서 확인한 것 — 가장 느린 경우(균등해지는 구간 + "느리게", 한 칸 2,760ms)
+에서 **한 프레임이 뛰는 폭이 0.004분**이고 500프레임에 걸쳐 109개의 서로 다른 높이가
+나온다. 146fps · 프레임 간격 p95 9ms.
+
+⚠ **하루의 끝(`to`)에서는 안 잇는다.** 다음 칸이 처음(`from`)이라 이으면 23:30 에서
+  00:00 으로 하루가 되감기는 것이 화면에 보인다.
+
+⚠ **고르는 값과 그리는 값을 나눴다.** 최대 역·이름표·모자를 보간된 값으로 고르면
+  칸 안에서 순위가 뒤집히며 깜빡인다. 고르는 건 `pick()`(칸의 값), 그리는 건
+  `values()`(보간된 값)다. 글자판 숫자도 `pick()` 으로 적는다 — 보간된 값으로 적으면
+  숫자가 떨린다.
+
+⚠ **안 움직이는 것의 `data` 는 한 번만 만든다** (`fixed()`). 초당 60번 다시 그리게
+  됐는데 전국 외곽선 배열을 그때마다 새로 만들면 deck 이 그걸 매번 GPU 에 올린다.
+  명절을 바꿀 때만(축상단이 달라져 눈금실 높이가 바뀐다) 다시 만든다.
+
 ## 높이는 **역별 p95 대기**다
 
     왜 평균이 아닌가   역 하나의 평균은 한산한 새벽이 섞여 꼭짓점을 깎는다
@@ -727,6 +759,8 @@ const {DeckGL, PathLayer, PolygonLayer, ColumnLayer, ScatterplotLayer, TextLayer
 
 let caseKey = 'chuseok';
 let frame = -1;             /* -1 이면 하루 전체 (정지 화면) */
+/* 이 칸 안에서 **어디쯤 와 있나** (0~1). 칸을 툭 갈아끼우는 대신 그 사이를 잇는다 */
+let sub = 0;
 let timer = null;
 let running = false;
 let halfSpeed = false;      /* "느리게" 를 누르면 전체가 한 번 더 반으로 */
@@ -775,10 +809,24 @@ function interp(stations, vals){
   });
 }
 
-/* 지금 화면에 쓸 역별 값 */
-function values(stage){
+/* 지금 **칸**의 역별 값. **고르는 일은 이걸로 한다** — 최대 역과 이름표를 보간된
+   값으로 고르면 칸 안에서 순위가 뒤집히며 깜빡인다 */
+function pick(stage){
   const S = D.cases[caseKey].stages[stage];
   return frame < 0 ? S.stations.map(s => s.p95) : S.frames[frame];
+}
+
+/* 지금 **화면**의 역별 값 — 이 칸과 다음 칸 사이를 `sub` 만큼 잇는다.
+   ★ 칸을 460ms 마다 툭 갈아끼우면 **느리게 볼수록 더 끊겨 보인다** (2026-12-03
+     "좀 툭툭 끊기는 듯하게 보여서"). 느리게 가 머무는 시간을 늘리니 계단이
+     오히려 커졌다 — 칸 수는 그대로고 한 칸이 길어지기 때문이다.
+   ⚠ 하루의 끝(`to`)에서는 **안 잇는다.** 다음 칸이 처음(`from`)이라 이으면
+     23:30 → 00:00 으로 하루가 되감기는 게 화면에 보인다 */
+function values(stage){
+  const a = pick(stage);
+  if(frame < 0 || sub <= 0 || frame >= D.cases[caseKey].to) return a;
+  const b = D.cases[caseKey].stages[stage].frames[frame + 1];
+  return b ? a.map((v,i) => v + (b[i] - v) * sub) : a;
 }
 
 /* 부산→서울 이 화면에서 몇 시 방향인가 — **재서 안다.** pitch 가 있으면 해석식이
@@ -851,15 +899,17 @@ function wall(id, edges, heightsM, color){
   });
 }
 
+/* `sel` 로 **고르고** `show` 높이에 **그린다.** 둘을 나눈 이유는 칸 사이를 이으면서
+   생겼다 — 보간된 값으로 고르면 순위가 칸 안에서 뒤집혀 이름표가 깜빡인다 */
 const LABEL_MAX = 4, LABEL_MIN_GAP_KM = 32;
-function labelled(rows, vals){
+function labelled(rows, sel, show){
   const out = [];
-  const idx = rows.map((r,i) => i).sort((a,b) => vals[b] - vals[a]);
+  const idx = rows.map((r,i) => i).sort((a,b) => sel[b] - sel[a]);
   for(const i of idx){
     if(out.length >= LABEL_MAX) break;
-    if(vals[i] < D.cases[caseKey].yMaxMin * 0.20) break;
+    if(sel[i] < D.cases[caseKey].yMaxMin * 0.20) break;
     if(out.some(o => Math.abs(o.r.offset_km - rows[i].offset_km) < LABEL_MIN_GAP_KM)) continue;
-    out.push({r:rows[i], v:vals[i]});
+    out.push({r:rows[i], v:show[i]});
   }
   return out;
 }
@@ -869,23 +919,41 @@ function median(xs){
   return n % 2 ? v[h] : (v[h-1] + v[h]) / 2;   /* 짝수면 가운데 둘 — numpy 와 맞춘다 */
 }
 
+/* ⚠ **안 움직이는 것의 `data` 는 한 번만 만든다.** 이으면서 초당 60번 다시 그리게
+   됐는데, 여기서 `D.outline.map(...)` 를 그때마다 새로 만들면 배열이 매번 새 것이라
+   deck 이 **전국 외곽선을 초당 60번 GPU 에 올린다.** 같은 배열을 돌려주면 건너뛴다.
+   명절을 바꾸면 축상단이 바뀌어 눈금실 높이가 달라지므로 그때만 다시 만든다 */
+let fixedData = null, fixedKey = '';
+function fixed(){
+  if(fixedData && fixedKey === caseKey) return fixedData;
+  fixedKey = caseKey;
+  fixedData = {
+    kr: D.outline.map(p => ({path:p})),
+    road: [{path: D.road}],
+    refs: D.refMin.filter(m => m <= D.cases[caseKey].yMaxMin)
+            .map(m => ({min:m, data:[{path: D.crest.map(p => [p[0], p[1], hgt(m)])}]})),
+  };
+  return fixedData;
+}
+
 function layers(stage, tip){
-  const C = D.cases[caseKey], rows = C.stages[stage].stations;
-  const vals = values(stage);
+  const C = D.cases[caseKey], rows = C.stages[stage].stations, F = fixed();
+  const pv = pick(stage);            /* 고르는 값 — 칸 안에서 안 바뀐다 */
+  const vals = values(stage);        /* 그리는 값 — 칸 사이를 잇는다 */
   const heights = interp(rows, vals).map(hgt);
   const crest = D.crest.map((p,i) => [p[0], p[1], heights[i]]);
-  const pk = vals.indexOf(Math.max(...vals));
-  const capped = rows.filter((r,i) => r.cap >= 0.5 && vals[i] > 0);
+  const pk = pv.indexOf(Math.max(...pv));
+  const capped = rows.filter((r,i) => r.cap >= 0.5 && pv[i] > 0);
 
   return [
-    ...(D.outline.length ? [new PathLayer({id:'kr', data:D.outline.map(p=>({path:p})),
+    ...(D.outline.length ? [new PathLayer({id:'kr', data:F.kr,
         getPath:d=>d.path, getColor:[58,65,80,185], widthMinPixels:1, getWidth:1})] : []),
-    new PathLayer({id:'road', data:[{path:D.road}], getPath:d=>d.path,
+    new PathLayer({id:'road', data:F.road, getPath:d=>d.path,
       getColor:[92,102,122,200], widthMinPixels:1.3, getWidth:2}),
 
     /* 눈금실 — **간격이 고르지 않은 것이 y축을 휘었다는 표시다** */
-    ...D.refMin.filter(m => m <= C.yMaxMin).map(m => new PathLayer({
-      id:'ref'+m+stage, data:[{path:D.crest.map(p => [p[0], p[1], hgt(m)])}],
+    ...F.refs.map(r => new PathLayer({
+      id:'ref'+r.min+stage, data:r.data,
       getPath:d=>d.path, getColor:[74,84,104,140], widthMinPixels:1, getWidth:1})),
 
     /* 등성이 — 꼭짓점을 이은 선 **아래를 면으로** 채운다 */
@@ -894,7 +962,7 @@ function layers(stage, tip){
     new PathLayer({id:'crest_'+stage, data:[{path:crest}], getPath:d=>d.path,
       getColor:[250,176,132,255], widthMinPixels:2, getWidth:2}),
 
-    ...(vals[pk] > 0 ? [
+    ...(pv[pk] > 0 ? [
       new ScatterplotLayer({id:'pk_'+stage, data:[{r:rows[pk], v:vals[pk]}],
         getPosition:d=>[d.r.lon, d.r.lat, hgt(d.v)],
         getFillColor:[250,196,160,255], getRadius:4, radiusUnits:'pixels',
@@ -912,7 +980,7 @@ function layers(stage, tip){
         getPosition:d=>[d.lon, d.lat, hgt(vals[rows.indexOf(d)])],
         getFillColor:[216,178,74,230]})] : []),
 
-    new TextLayer({id:'lab_'+stage, data:labelled(rows, vals),
+    new TextLayer({id:'lab_'+stage, data:labelled(rows, pv, vals),
       getPosition:d=>[d.r.lon, d.r.lat, hgt(d.v)],
       getText:d=>d.r.name.replace('휴게소',''),
       getSize:11, getColor:[228,226,221,215], getPixelOffset:[0,-12],
@@ -1111,7 +1179,8 @@ function render(){
 
   let nCap = 0;
   D.stages.forEach(s => {
-    const rows = C.stages[s.id].stations, vals = values(s.id);
+    /* 글자판은 **칸의 값**으로 적는다 — 보간된 값으로 적으면 숫자가 떨린다 */
+    const rows = C.stages[s.id].stations, vals = pick(s.id);
     const cap = rows.filter((r,i) => r.cap >= 0.5 && vals[i] > 0).length;
     nCap += cap;
     document.getElementById('st_' + s.id).innerHTML =
@@ -1120,37 +1189,64 @@ function render(){
       + '<div class="sm">역 평균 ' + (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1)
         + '분 · 중앙 ' + median(vals).toFixed(1) + '분'
         + (cap ? ' · 상한에 닿은 역 ' + cap + '곳' : '') + '</div>';
-    if(decks[s.id]) decks[s.id].deck.setProps({layers: layers(s.id, decks[s.id].tip)});
   });
+  paint();
   document.getElementById('capNote').innerHTML = nCap
     ? '<span class="k" style="background:rgb(216,178,74)"></span>인내 상한 '
       + D.capMin.toFixed(0) + '분에 닿음 — 더 나쁜 것은 못 센다'
     : '';
 }
 
+/* **벽만** 다시 그린다 — 칸과 칸 사이에는 글자판이 바뀔 것이 없다 */
+function paint(){
+  for(const s of D.stages)
+    if(decks[s.id]) decks[s.id].deck.setProps({layers: layers(s.id, decks[s.id].tip)});
+}
+
 function stop(){
-  if(timer){ clearTimeout(timer); timer = null; }
+  if(timer){ cancelAnimationFrame(timer); timer = null; }
+  sub = 0;
+  paint();                  /* 멈추면 **칸의 값으로 돌아간다** — 어중간한 데서 안 선다 */
   running = false;
   document.getElementById('bPlay').textContent = '▶ 재생';
   document.getElementById('bPlay').setAttribute('aria-pressed', false);
 }
 
-/* `setInterval` 이 아니라 **한 칸마다 다시 거는 `setTimeout`** 이다 — 칸마다 머무는
-   시간이 다르기 때문이다 (균등해지는 구간에서 3배 느려진다) */
-function tick(){
-  frame = frame >= D.cases[caseKey].to ? D.cases[caseKey].from : frame + 1;
-  render();
-  timer = setTimeout(tick, dwell(frame));
+/* `setTimeout` 으로 칸을 갈아끼우다가 **프레임마다 도는 시계**로 바꿨다 (2026-12-03).
+   칸마다 머무는 시간이 다른 건 그대로다 (균등해지는 구간에서 3배 느려진다) —
+   달라진 건 **그 사이를 잇는다**는 것이다. `sub` 가 0→1 로 가고 `values()` 가 그만큼
+   섞는다. 칸이 바뀔 때만 `render()` 로 글자판까지 고치고, 그 사이에는 `paint()` 로
+   벽만 다시 그린다 */
+let frameStart = 0;
+
+function tick(now){
+  const d = dwell(frame);
+  if(now - frameStart >= d){
+    const C = D.cases[caseKey];
+    frameStart += d;
+    /* 탭이 숨어 있었으면 몇 초가 통째로 밀린다 — 밀린 만큼 쫓아가지 않고 **지금부터**
+       다시 센다. 안 그러면 돌아왔을 때 하루가 주르륵 지나간다 */
+    if(now - frameStart > d) frameStart = now;
+    frame = frame >= C.to ? C.from : frame + 1;
+    sub = 0;
+    render();
+  }else{
+    sub = (now - frameStart) / d;
+    paint();
+  }
+  timer = requestAnimationFrame(tick);
 }
 
 function play(){
   const C = D.cases[caseKey];
   if(frame < 0 || frame >= C.to) frame = C.from;
   running = true;
+  sub = 0;
   document.getElementById('bPlay').textContent = '❚❚ 멈춤';
   document.getElementById('bPlay').setAttribute('aria-pressed', true);
   render();
-  timer = setTimeout(tick, dwell(frame));
+  frameStart = performance.now();
+  timer = requestAnimationFrame(tick);
 }
 
 document.getElementById('built').textContent = '만든 때 ' + D.builtAt;
