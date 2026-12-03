@@ -664,7 +664,7 @@ HTML = r"""<!doctype html>
 <title>휴게소 대기시간 등지느러미 — 엔진 비교</title>
 <script src="https://unpkg.com/deck.gl@__DECK__/dist.min.js"></script>
 <style>
-  html,body{margin:0;height:100%;background:#13161c;overflow:hidden;
+  html,body{margin:0;height:100%;background:#0f1217;overflow:hidden;
     font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic",sans-serif;
     color:#e8e6e1}
   #wrap{display:flex;flex-direction:column;height:100%}
@@ -743,8 +743,8 @@ HTML = r"""<!doctype html>
     <span id="winNote"></span>
   </div>
   <div id="foot">
-    <span><span class="k" style="background:rgb(226,118,80)"></span>대기시간 — 역별 p95</span>
-    <span><span class="k" style="background:rgb(74,84,104)"></span>10 · 30 · 60 · 90분 눈금</span>
+    <span id="hueKey"></span>
+    <span><span class="k" style="background:rgb(72,81,95)"></span>10 · 30 · 60 · 90분 눈금</span>
     <span id="capNote"></span>
     <span class="spacer"></span>
     <span id="built"></span>
@@ -756,6 +756,18 @@ HTML = r"""<!doctype html>
 const D = __DATA__;
 const {DeckGL, PathLayer, PolygonLayer, ColumnLayer, ScatterplotLayer, TextLayer,
        WebMercatorViewport} = deck;
+
+/* 엔진마다 **제 색**을 쓴다. 발표 슬라이드의 파랑·주황·초록과 같은 짝이되,
+   검은 바탕이라 한 단씩 진하게 간다 (검증된 1·2·3번 자리 — 셋을 **서로 모든 짝**
+   으로 재서 색각이상에서도 갈라지는 것을 확인했다. ⚠ 초록을 슬라이드의 풀색
+   그대로 쓰면 주황과 적록에서 ΔE 3.2 로 무너진다 — 그래서 청록이다).
+   `wall` 은 면, `crest` 는 윤곽선, `peak` 는 최대 지점의 점. */
+const HUE = {
+  MNL: {wall:[ 51,140,237,215], crest:[142,195,248,255], peak:[190,222,252,255]},
+  S2:  {wall:[231,102, 36,215], crest:[245,160,103,255], peak:[250,199,160,255]},
+  S4:  {wall:[  0,168,136,215], crest:[ 79,217,187,255], peak:[150,235,214,255]},
+};
+const rgb = c => 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
 
 let caseKey = 'chuseok';
 let frame = -1;             /* -1 이면 하루 전체 (정지 화면) */
@@ -944,28 +956,29 @@ function layers(stage, tip){
   const crest = D.crest.map((p,i) => [p[0], p[1], heights[i]]);
   const pk = pv.indexOf(Math.max(...pv));
   const capped = rows.filter((r,i) => r.cap >= 0.5 && pv[i] > 0);
+  const H = HUE[stage] || HUE.MNL;
 
   return [
     ...(D.outline.length ? [new PathLayer({id:'kr', data:F.kr,
-        getPath:d=>d.path, getColor:[58,65,80,185], widthMinPixels:1, getWidth:1})] : []),
+        getPath:d=>d.path, getColor:[80,90,108,220], widthMinPixels:1.2, getWidth:1})] : []),
     new PathLayer({id:'road', data:F.road, getPath:d=>d.path,
-      getColor:[92,102,122,200], widthMinPixels:1.3, getWidth:2}),
+      getColor:[113,128,154,230], widthMinPixels:1.6, getWidth:2}),
 
     /* 눈금실 — **간격이 고르지 않은 것이 y축을 휘었다는 표시다** */
     ...F.refs.map(r => new PathLayer({
       id:'ref'+r.min+stage, data:r.data,
-      getPath:d=>d.path, getColor:[74,84,104,140], widthMinPixels:1, getWidth:1})),
+      getPath:d=>d.path, getColor:[72,81,95,180], widthMinPixels:1, getWidth:1})),
 
     /* 등성이 — 꼭짓점을 이은 선 **아래를 면으로** 채운다 */
-    wall('ridge_'+stage, D.ridgeWall, heights, [226,118,80,215]),
+    wall('ridge_'+stage, D.ridgeWall, heights, H.wall),
 
     new PathLayer({id:'crest_'+stage, data:[{path:crest}], getPath:d=>d.path,
-      getColor:[250,176,132,255], widthMinPixels:2, getWidth:2}),
+      getColor:H.crest, widthMinPixels:2.2, getWidth:2}),
 
     ...(pv[pk] > 0 ? [
       new ScatterplotLayer({id:'pk_'+stage, data:[{r:rows[pk], v:vals[pk]}],
         getPosition:d=>[d.r.lon, d.r.lat, hgt(d.v)],
-        getFillColor:[250,196,160,255], getRadius:4, radiusUnits:'pixels',
+        getFillColor:H.peak, getRadius:4.5, radiusUnits:'pixels',
         radiusMinPixels:4}),
       new TextLayer({id:'pkt_'+stage, data:[{r:rows[pk], v:vals[pk]}],
         getPosition:d=>[d.r.lon, d.r.lat, hgt(d.v)],
@@ -978,7 +991,7 @@ function layers(stage, tip){
     ...(capped.length ? [new ColumnLayer({id:'cap_'+stage, data:capped,
         diskResolution:14, radius:4200, extruded:false, material:false,
         getPosition:d=>[d.lon, d.lat, hgt(vals[rows.indexOf(d)])],
-        getFillColor:[216,178,74,230]})] : []),
+        getFillColor:[230,227,221,235]})] : []),
 
     new TextLayer({id:'lab_'+stage, data:labelled(rows, pv, vals),
       getPosition:d=>[d.r.lon, d.r.lat, hgt(d.v)],
@@ -1098,7 +1111,9 @@ function buildPanels(){
     panel.className = 'panel';
     panel.innerHTML =
       '<div class="gl" id="gl_' + s.id + '"></div>' +
-      '<div class="cap"><b>' + s.title + '</b><span>' + s.note + '</span></div>' +
+      '<div class="cap"><b><span class="k" style="background:' +
+        rgb((HUE[s.id] || HUE.MNL).crest) + '"></span>' + s.title + '</b>' +
+        '<span>' + s.note + '</span></div>' +
       '<div class="stat" id="st_' + s.id + '"></div>' +
       '<div class="tip" id="tip_' + s.id + '"></div>';
     host.appendChild(panel);
@@ -1115,7 +1130,7 @@ function buildPanels(){
          그 한 장이 사람이 보는 첫 화면이 된다 — 여는 카메라가 있는 척만 하는 셈이다
          (2026-12-01 "여전히 첫 화면이 ... 그림이 아니야") */
       initialViewState: (opening ? nationView : finalView)(host2), controller:true,
-      parameters:{clearColor:[0.075,0.086,0.11,1]},
+      parameters:{clearColor:[0.059,0.071,0.090,1]},
       layers: layers(s.id, tip),
       /* 손을 대면 여는 카메라를 **놓아 준다** — 안 그러면 사람과 싸운다.
          ⚠ **사람이 댄 것만** 센다. 여기는 deck 이 캔버스 크기를 다시 잴 때도
@@ -1192,7 +1207,7 @@ function render(){
   });
   paint();
   document.getElementById('capNote').innerHTML = nCap
-    ? '<span class="k" style="background:rgb(216,178,74)"></span>인내 상한 '
+    ? '<span class="k" style="background:rgb(230,227,221)"></span>인내 상한 '
       + D.capMin.toFixed(0) + '분에 닿음 — 더 나쁜 것은 못 센다'
     : '';
 }
@@ -1250,6 +1265,11 @@ function play(){
 }
 
 document.getElementById('built').textContent = '만든 때 ' + D.builtAt;
+document.getElementById('hueKey').innerHTML =
+  '대기시간 — 역별 p95 · ' + D.stages.map(s =>
+    '<span class="k" style="background:' + rgb((HUE[s.id] || HUE.MNL).crest) + '"></span>'
+    + s.title).join(' ');
+
 buildPanels();                  /* 처음 열면 **지도부터** — `buildPanels` 가 건다 */
 render();
 document.getElementById('bIntro').onclick = () => flyIntro();
